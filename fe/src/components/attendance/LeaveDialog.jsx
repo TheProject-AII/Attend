@@ -12,6 +12,8 @@ import {
   Box,
   InputLabel,
   Alert,
+  Checkbox,
+  FormControlLabel,
 } from "@mui/material";
 
 import AttachFileRoundedIcon from "@mui/icons-material/AttachFileRounded";
@@ -58,6 +60,10 @@ export default function LeaveDialog({
     departureDate: "",
     returnDate: "",
     transportEstimate: "",
+    hrDeterminesAccommodation: false,
+    accommodationName: "",
+    hotelRate: "",
+    fnbRate: "",
   },
   setBusinessTrip,
   businessTripContext,
@@ -104,6 +110,10 @@ export default function LeaveDialog({
       departureDate: "",
       returnDate: "",
       transportEstimate: "",
+      hrDeterminesAccommodation: false,
+      accommodationName: "",
+      hotelRate: "",
+      fnbRate: "",
     });
   };
 
@@ -282,6 +292,97 @@ export default function LeaveDialog({
               />
             </Box>
 
+            <Box sx={{ mt: 2 }}>
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={Boolean(businessTrip?.hrDeterminesAccommodation)}
+                    onChange={(e) =>
+                      updateBusinessTrip(
+                        "hrDeterminesAccommodation",
+                        e.target.checked,
+                      )
+                    }
+                  />
+                }
+                label="Set by HRD"
+              />
+              <Typography
+                sx={{ fontSize: 10 }}
+                color="text.secondary"
+                display="block"
+              >
+                Centang jika hotel dan uang makan ditentukan oleh HRD.
+              </Typography>
+            </Box>
+
+            {!businessTrip?.hrDeterminesAccommodation && (
+              <Box sx={{ mt: 1, display: "grid", gap: 2 }}>
+                <Box>
+                  <Typography sx={labelStyle}>
+                    Nama Penginapan / Hotel
+                  </Typography>
+                  <TextField
+                    fullWidth
+                    placeholder="Masukkan nama hotel atau penginapan"
+                    value={businessTrip?.accommodationName || ""}
+                    onChange={(e) =>
+                      updateBusinessTrip("accommodationName", e.target.value)
+                    }
+                    sx={inputStyle}
+                  />
+                </Box>
+
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                    gap: 2,
+                  }}
+                >
+                  <Box>
+                    <Typography sx={labelStyle}>
+                      Harga Penginapan / Malam (Rp)
+                    </Typography>
+                    <TextField
+                      fullWidth
+                      type="number"
+                      inputProps={{ min: 0 }}
+                      placeholder="Contoh: 450000"
+                      value={businessTrip?.hotelRate ?? ""}
+                      onChange={(e) =>
+                        updateBusinessTrip("hotelRate", e.target.value)
+                      }
+                      sx={inputStyle}
+                    />
+                  </Box>
+                  <Box>
+                    <Typography sx={labelStyle}>
+                      Uang Makan / Hari (Rp)
+                    </Typography>
+                    <TextField
+                      fullWidth
+                      type="number"
+                      inputProps={{ min: 0 }}
+                      placeholder="Contoh: 75000"
+                      value={businessTrip?.fnbRate ?? ""}
+                      onChange={(e) =>
+                        updateBusinessTrip("fnbRate", e.target.value)
+                      }
+                      sx={inputStyle}
+                    />
+                  </Box>
+                </Box>
+              </Box>
+            )}
+
+            {businessTrip?.hrDeterminesAccommodation && (
+              <Alert severity="info" sx={{ mt: 2 }}>
+                Data penginapan dan uang makan akan diisi oleh HRD sebelum
+                pengajuan disetujui.
+              </Alert>
+            )}
+
             {tripDays > 0 && (
               <Alert severity="info" sx={{ mt: 2 }}>
                 <Typography variant="body2">
@@ -290,23 +391,28 @@ export default function LeaveDialog({
                 <Typography variant="body2">
                   Hotel nights: <b>{hotelNights} nights</b>
                 </Typography>
-                <Typography variant="body2">
-                  Hotel rate limit:{" "}
-                  <b>
-                    {formatRupiah(businessTripContext?.hotel_rate)}
-                    /night
-                  </b>
-                </Typography>
-                <Typography variant="body2">
-                  F&B allowance:{" "}
-                  <b>
-                    {formatRupiah(businessTripContext?.fnb_rate)}
-                    /day
-                  </b>
-                </Typography>
+                {!businessTrip?.hrDeterminesAccommodation ? (
+                  <>
+                    <Typography variant="body2">
+                      Hotel: <b>{businessTrip?.accommodationName || "-"}</b>
+                    </Typography>
+                    <Typography variant="body2">
+                      Hotel rate:{" "}
+                      <b>{formatRupiah(businessTrip?.hotelRate)}/night</b>
+                    </Typography>
+                    <Typography variant="body2">
+                      F&B allowance:{" "}
+                      <b>{formatRupiah(businessTrip?.fnbRate)}/day</b>
+                    </Typography>
+                  </>
+                ) : (
+                  <Typography variant="body2">
+                    Tarif hotel dan uang makan akan ditentukan HRD.
+                  </Typography>
+                )}
                 <Typography variant="body2" sx={{ mt: 1 }}>
-                  Hotel and F&B estimates are calculated according to your
-                  employee level and the approved trip duration.
+                  Estimasi dihitung berdasarkan durasi perjalanan dan tarif yang
+                  diisi.
                 </Typography>
               </Alert>
             )}
@@ -529,6 +635,14 @@ export default function LeaveDialog({
                 !tripReturn ||
                 tripReturn < tripDeparture ||
                 businessTrip?.transportEstimate === "" ||
+                (!businessTrip?.hrDeterminesAccommodation &&
+                  (!businessTrip?.accommodationName?.trim() ||
+                    businessTrip?.hotelRate === "" ||
+                    businessTrip?.fnbRate === "" ||
+                    !Number.isFinite(Number(businessTrip?.hotelRate)) ||
+                    !Number.isFinite(Number(businessTrip?.fnbRate)) ||
+                    Number(businessTrip?.hotelRate) < 0 ||
+                    Number(businessTrip?.fnbRate) < 0)) ||
                 !reason.trim())) ||
             (!isBusinessTrip &&
               (!startDate ||

@@ -103,6 +103,10 @@ export default function Leave() {
     departureDate: "",
     returnDate: "",
     transportEstimate: "",
+    hrDeterminesAccommodation: false,
+    accommodationName: "",
+    hotelRate: "",
+    fnbRate: "",
   });
   const [summary, setSummary] = useState({
     leave_balance: 0,
@@ -378,7 +382,11 @@ export default function Leave() {
         !businessTrip.departureDate ||
         !businessTrip.returnDate ||
         !reason.trim() ||
-        businessTrip.transportEstimate === ""
+        businessTrip.transportEstimate === "" ||
+        (!businessTrip.hrDeterminesAccommodation &&
+          (!businessTrip.accommodationName.trim() ||
+            businessTrip.hotelRate === "" ||
+            businessTrip.fnbRate === ""))
       ) {
         Swal.fire({
           icon: "warning",
@@ -417,6 +425,18 @@ export default function Leave() {
           departure_date: businessTrip.departureDate,
           return_date: businessTrip.returnDate,
           transport_estimate: Number(businessTrip.transportEstimate),
+          hr_determines_accommodation: Boolean(
+            businessTrip.hrDeterminesAccommodation,
+          ),
+          accommodation_name: businessTrip.hrDeterminesAccommodation
+            ? null
+            : businessTrip.accommodationName.trim(),
+          hotel_rate: businessTrip.hrDeterminesAccommodation
+            ? null
+            : Number(businessTrip.hotelRate),
+          fnb_rate: businessTrip.hrDeterminesAccommodation
+            ? null
+            : Number(businessTrip.fnbRate),
         });
 
         setOpenDialog(false);
@@ -438,6 +458,10 @@ export default function Leave() {
           departureDate: "",
           returnDate: "",
           transportEstimate: "",
+          hrDeterminesAccommodation: false,
+          accommodationName: "",
+          hotelRate: "",
+          fnbRate: "",
         });
 
         await loadHistory();
@@ -959,6 +983,10 @@ export default function Leave() {
             departureDate: "",
             returnDate: "",
             transportEstimate: "",
+            hrDeterminesAccommodation: false,
+            accommodationName: "",
+            hotelRate: "",
+            fnbRate: "",
           });
           setOpenDialog(false);
           setSubmitError("");

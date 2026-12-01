@@ -87,7 +87,7 @@ function AttendanceLineChart({ data = [], period, onPeriodChange, loading }) {
 
   const width = 600;
   const height = 250;
-  const bottom = 65;
+  const bottom = 48;
   const left = 42;
   const right = 15;
   const top = 20;
@@ -161,14 +161,14 @@ function AttendanceLineChart({ data = [], period, onPeriodChange, loading }) {
       </Stack>
 
       {loading ? (
-        <Skeleton variant="rounded" height={220} />
+        <Skeleton variant="rounded" height={300} />
       ) : chartData.length > 0 ? (
         <Box sx={{ width: "100%", overflow: "hidden" }}>
           <svg
             viewBox={`0 0 ${width} ${height}`}
             width="100%"
-            height="450"
-            style={{ overflow: "visible" }}
+            height="300"
+            style={{ display: "block", overflow: "visible" }}
             role="img"
             aria-label="Attendance line chart"
           >
@@ -263,21 +263,47 @@ function AttendanceLineChart({ data = [], period, onPeriodChange, loading }) {
 // =====================================================
 
 function Announcement({ announcements = [] }) {
+  // Urutkan notifikasi terbaru di bagian paling atas.
+  // Gunakan created_at/createdAt jika tersedia, lalu fallback ke tanggal event.
+  const sortedAnnouncements = [...announcements].sort((a, b) => {
+    const getTimestamp = (item) => {
+      const value =
+        item.created_at ??
+        item.createdAt ??
+        item.updated_at ??
+        item.updatedAt ??
+        item.date;
+
+      if (!value) return 0;
+      const timestamp = new Date(value).getTime();
+      return Number.isNaN(timestamp) ? 0 : timestamp;
+    };
+
+    return getTimestamp(b) - getTimestamp(a);
+  });
+
   return (
     <Paper
       elevation={0}
       sx={{
         height: "100%",
+        minHeight: { xs: 360, lg: 410 },
+        maxHeight: { xs: 430, lg: 410 },
+        display: "flex",
+        flexDirection: "column",
         border: "1px solid #E5E7EB",
         borderRadius: 1,
-        p: { xs: 2, md: 2.5 },
+        p: { xs: 1.75, md: 2 },
+        overflow: "hidden",
       }}
     >
+      {/* Header tetap, hanya daftar announcement yang scroll */}
       <Stack
         direction="row"
         alignItems="center"
         justifyContent="space-between"
-        mb={2}
+        mb={1.25}
+        flexShrink={0}
       >
         <Box>
           <Typography sx={{ fontWeight: 800, fontSize: 16 }}>
@@ -292,8 +318,24 @@ function Announcement({ announcements = [] }) {
         <CampaignRounded sx={{ color: "#0F766E", fontSize: 26 }} />
       </Stack>
 
-      <Stack sx={{ mt: 1.5 }} spacing={2}>
-        {announcements.length === 0 ? (
+      <Divider sx={{ mb: 1.25 }} />
+
+      <Box
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
+          overflowX: "hidden",
+          pr: 0.75,
+          scrollbarWidth: "thin",
+          "&::-webkit-scrollbar": { width: 6 },
+          "&::-webkit-scrollbar-thumb": {
+            backgroundColor: "#CBD5E1",
+            borderRadius: 8,
+          },
+        }}
+      >
+        {sortedAnnouncements.length === 0 ? (
           <Box sx={{ py: 4, textAlign: "center" }}>
             <Typography fontWeight={600} color="text.secondary" fontSize={14}>
               No announcements
@@ -305,91 +347,91 @@ function Announcement({ announcements = [] }) {
             </Typography>
           </Box>
         ) : (
-          announcements.map((item, index) => {
-            const color =
-              item.severity === "error"
-                ? "#DC2626"
-                : item.severity === "warning"
-                  ? "#D97706"
-                  : "#2563EB";
+          <Stack spacing={1.5}>
+            {sortedAnnouncements.map((item, index) => {
+              const color =
+                item.severity === "error"
+                  ? "#DC2626"
+                  : item.severity === "warning"
+                    ? "#D97706"
+                    : "#2563EB";
 
-            return (
-              <Box key={item.id}>
-                <Stack direction="row" spacing={1.5} alignItems="flex-start">
-                  <Box
-                    sx={{
-                      width: 30,
-                      height: 30,
-                      borderRadius: 1,
-                      bgcolor: `${color}15`,
-                      color,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <AccessTimeRounded />
-                  </Box>
-
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Stack
-                      direction="row"
-                      justifyContent="space-between"
-                      alignItems="center"
-                      flexWrap="wrap"
-                      gap={1}
+              return (
+                <Box key={item.id ?? `${item.title}-${item.name}-${index}`}>
+                  <Stack direction="row" spacing={1.25} alignItems="flex-start">
+                    <Box
+                      sx={{
+                        width: 30,
+                        height: 30,
+                        borderRadius: 1,
+                        bgcolor: `${color}15`,
+                        color,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        flexShrink: 0,
+                      }}
                     >
-                      <Typography sx={{ fontWeight: 800, fontSize: 12 }}>
-                        {item.title} — {item.name}
+                      <AccessTimeRounded sx={{ fontSize: 20 }} />
+                    </Box>
+
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Stack
+                        direction="row"
+                        justifyContent="space-between"
+                        alignItems="flex-start"
+                        flexWrap="wrap"
+                        gap={0.75}
+                      >
+                        <Typography sx={{ fontWeight: 800, fontSize: 12 }}>
+                          {item.title} — {item.name}
+                        </Typography>
+
+                        <Chip
+                          label={`${item.category} · ${Math.abs(item.remainingDays)} ${item.remainingDays < 0 ? "hari lalu" : "hari lagi"}`}
+                          size="small"
+                          sx={{
+                            height: 21,
+                            fontSize: 10,
+                            bgcolor: `${color}15`,
+                            color,
+                          }}
+                        />
+                      </Stack>
+
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        display="block"
+                        mt={0.35}
+                      >
+                        End On : {item.date} · {item.employeeType}
                       </Typography>
 
-                      <Chip
-                        label={`${item.category} · ${item.remainingDays} hari lagi`}
-                        size="small"
-                        sx={{
-                          ml: 1,
-                          height: 22,
-                          fontSize: 10,
-                          bgcolor: `${color}15`,
-                          color,
-                        }}
-                      />
-                    </Stack>
+                      <Typography
+                        sx={{ fontSize: 11 }}
+                        color="text.secondary"
+                        mt={0.5}
+                        lineHeight={1.45}
+                      >
+                        {item.description}
+                      </Typography>
+                    </Box>
+                  </Stack>
 
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      display="block"
-                      mt={0.5}
-                    >
-                      End On : {item.date} · {item.employeeType}
-                    </Typography>
-
-                    <Typography
-                      sx={{ fontSize: 11 }}
-                      color="text.secondary"
-                      mt={0.7}
-                      lineHeight={1.6}
-                    >
-                      {item.description}
-                    </Typography>
-                  </Box>
-                </Stack>
-
-                {index !== announcements.length - 1 && (
-                  <Divider sx={{ mt: 2 }} />
-                )}
-              </Box>
-            );
-          })
+                  {index !== sortedAnnouncements.length - 1 && (
+                    <Divider sx={{ mt: 1.5 }} />
+                  )}
+                </Box>
+              );
+            })}
+          </Stack>
         )}
-      </Stack>
+      </Box>
     </Paper>
   );
 }
 
-// =====================================================
 // MAIN DASHBOARD
 // =====================================================
 
@@ -537,12 +579,12 @@ export default function Dashboard() {
       </Box>
 
       {/* ANNOUNCEMENT + ATTENDANCE CHART */}
-      <Grid container spacing={2} sx={{ mt: 1 }}>
-        <Grid size={{ xs: 12, lg: 4 }}>
+      <Grid container spacing={2} alignItems="stretch" sx={{ mt: 1 }}>
+        <Grid size={{ xs: 12, lg: 4 }} sx={{ minWidth: 0 }}>
           <Announcement announcements={dashboard.announcements} />
         </Grid>
 
-        <Grid size={{ xs: 12, lg: 8 }}>
+        <Grid size={{ xs: 12, lg: 8 }} sx={{ minWidth: 0 }}>
           <AttendanceLineChart
             data={dashboard.chart}
             period={chartPeriod}

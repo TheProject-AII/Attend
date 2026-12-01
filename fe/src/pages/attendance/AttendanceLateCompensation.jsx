@@ -124,11 +124,15 @@ function SummaryCard({ label, value, icon, color }) {
       <Stack spacing={1}>
         <Box sx={{ color }}>{icon}</Box>
 
-        <Typography variant="body2" color="text.secondary">
+        <Typography
+          sx={{ fontSize: 14, fontWeight: 650 }}
+          variant="body2"
+          color="text.secondary"
+        >
           {label}
         </Typography>
 
-        <Typography variant="h5" fontWeight={800}>
+        <Typography sx={{ fontSize: 14, fontWeight: 350 }} fontWeight={800}>
           {value}
         </Typography>
       </Stack>
@@ -502,7 +506,7 @@ export default function AttendanceLateCompensation() {
           }}
         >
           <SummaryCard
-            label="Employees with Late Arrivals"
+            label="Arrive Late"
             value={summary?.total_employees_with_late || 0}
             icon={<GroupsRoundedIcon />}
             color="#2563EB"

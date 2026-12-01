@@ -194,14 +194,27 @@ function SummaryCard({ title, value, subtitle, icon, color }) {
 function DetailItem({ label, value, bold = false }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography color="text.secondary" fontSize={12} mb={0.5}>
+      <Typography
+        color="text.secondary"
+        sx={{
+          fontSize: 11,
+          fontWeight: 600,
+          letterSpacing: 0.25,
+          textTransform: "uppercase",
+          mb: 0.45,
+        }}
+      >
         {label}
       </Typography>
 
       <Typography
-        fontSize={14}
-        fontWeight={bold ? 700 : 500}
-        sx={{ overflowWrap: "anywhere" }}
+        sx={{
+          fontSize: 13,
+          fontWeight: bold ? 700 : 500,
+          color: "text.primary",
+          lineHeight: 1.5,
+          overflowWrap: "anywhere",
+        }}
       >
         {value ?? "-"}
       </Typography>
@@ -209,14 +222,25 @@ function DetailItem({ label, value, bold = false }) {
   );
 }
 
-function DetailSection({ title, icon, children }) {
+function DetailSection({ title, icon, children, sx = {} }) {
   return (
-    <Box mb={3}>
-      <Stack direction="row" alignItems="center" spacing={1} mb={2}>
-        {icon}
-        <Typography fontWeight={700}>{title}</Typography>
+    <Box sx={{ mb: 2.5, ...sx }}>
+      <Stack
+        direction="row"
+        alignItems="center"
+        spacing={1}
+        sx={{
+          pb: 1,
+          mb: 1.75,
+          borderBottom: "2px solid",
+          borderColor: "text.secondary",
+        }}
+      >
+        <Box sx={{ display: "flex", color: "primary.main" }}>{icon}</Box>
+        <Typography sx={{ fontWeight: 800, fontSize: 14, color: "#344454" }}>
+          {title}
+        </Typography>
       </Stack>
-
       {children}
     </Box>
   );
@@ -240,344 +264,474 @@ function BusinessTripDetailDialog({
       open={open}
       onClose={onClose}
       fullWidth
-      maxWidth="md"
+      maxWidth="lg"
       scroll="paper"
+      PaperProps={{
+        sx: {
+          width: "100%",
+          maxHeight: "92vh",
+          borderRadius: 2.5,
+          overflow: "hidden",
+          boxShadow: "0 18px 60px rgba(15, 23, 42, 0.22)",
+        },
+      }}
     >
-      <DialogTitle sx={{ pb: 1 }}>
+      <DialogTitle
+        sx={{
+          px: { xs: 2, md: 3 },
+          py: 2,
+          borderBottom: "1px solid",
+          borderColor: "divider",
+          bgcolor: "#fff",
+        }}
+      >
         <Stack
           direction="row"
+          alignItems="flex-start"
           justifyContent="space-between"
-          alignItems="center"
+          spacing={2}
         >
-          <Box>
-            <Typography variant="h6" fontWeight={700}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography
+              sx={{
+                fontSize: { xs: 18, md: 21 },
+                fontWeight: 800,
+                color: "#245F8F",
+              }}
+            >
               Detail Business Trip
             </Typography>
 
-            <Typography color="text.secondary" fontSize={13}>
-              {trip.trip_number || "-"}
-            </Typography>
+            <Stack
+              direction="row"
+              alignItems="center"
+              spacing={1}
+              flexWrap="wrap"
+              sx={{ mt: 0.5 }}
+            >
+              <Typography color="text.secondary" fontSize={13}>
+                {trip.trip_number || "-"}
+              </Typography>
+              <Chip
+                label={getStatusLabel(trip.status)}
+                color={getStatusColor(trip.status)}
+                size="small"
+                sx={{
+                  height: 23,
+                  borderRadius: 0.5,
+                  fontWeight: 700,
+                  fontSize: 11,
+                }}
+              />
+            </Stack>
           </Box>
-
-          <IconButton onClick={onClose}>
-            <Close />
-          </IconButton>
         </Stack>
       </DialogTitle>
 
-      <Divider />
-
-      <DialogContent sx={{ p: { xs: 2, md: 3 } }}>
-        <Stack
-          direction={{ xs: "column", sm: "row" }}
-          justifyContent="space-between"
-          alignItems={{ xs: "flex-start", sm: "center" }}
-          spacing={1}
-          mb={3}
+      <DialogContent
+        sx={{
+          p: { xs: 2, md: 3 },
+          bgcolor: "#F8FAFC",
+        }}
+      >
+        <Box
+          sx={{
+            maxWidth: 1120,
+            mt: 1,
+            p: { xs: 1.5, md: 2.5 },
+            bgcolor: "#fff",
+            border: "1px solid #E5E7EB",
+            borderRadius: 1,
+          }}
         >
-          <Typography fontWeight={700}>Status Perjalanan</Typography>
-
-          <Chip
-            label={getStatusLabel(trip.status)}
-            color={getStatusColor(trip.status)}
-          />
-        </Stack>
-
-        <DetailSection
-          title="Informasi Karyawan"
-          icon={<PeopleAlt color="primary" />}
-        >
-          <Grid container spacing={2}>
-            <Grid item xs={12} sm={6}>
-              <DetailItem
-                label="Nama Karyawan"
-                value={trip.employee_name}
-                bold
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem label="NIK" value={trip.employee_nik} />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem label="Departemen" value={trip.employee_department} />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem label="Jabatan" value={trip.employee_position} />
-            </Grid>
-          </Grid>
-        </DetailSection>
-
-        <Divider sx={{ mb: 3 }} />
-
-        <DetailSection
-          title="Informasi Perjalanan"
-          icon={<FlightTakeoff color="primary" />}
-        >
-          <Grid container spacing={2}>
-            <Grid item xs={12} sm={6}>
-              <DetailItem
-                label="Nomor Perjalanan"
-                value={trip.trip_number}
-                bold
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem label="Nomor SPD" value={trip.letter_number} />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem label="Tujuan" value={trip.destination} />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem label="Keperluan" value={trip.purpose} />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem
-                label="Tanggal Keberangkatan"
-                value={formatDate(trip.departure_date)}
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem
-                label="Tanggal Kepulangan"
-                value={formatDate(trip.return_date)}
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem
-                label="Durasi"
-                value={`${trip.duration_days || 0} Hari`}
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={6}>
-              <DetailItem
-                label="Malam Menginap"
-                value={`${trip.hotel_nights || 0} Malam`}
-              />
+          <Grid container spacing={{ xs: 2, md: 3 }}>
+            <Grid item xs={12}>
+              <DetailSection
+                title="Informasi Karyawan"
+                icon={<PeopleAlt fontSize="small" />}
+              >
+                <Grid container spacing={{ xs: 1.5, md: 2.5 }}>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem
+                      label="Nama Karyawan"
+                      value={trip.employee_name}
+                      bold
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem label="NIK" value={trip.employee_nik} />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem
+                      label="Departemen"
+                      value={trip.employee_department}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem
+                      label="Jabatan"
+                      value={trip.employee_position}
+                    />
+                  </Grid>
+                </Grid>
+              </DetailSection>
             </Grid>
 
             <Grid item xs={12}>
-              <DetailItem label="Catatan Pengajuan" value={trip.notes || "-"} />
+              <DetailSection
+                title="Informasi Perjalanan"
+                icon={<FlightTakeoff fontSize="small" />}
+              >
+                <Grid container spacing={{ xs: 1.5, md: 2.5 }}>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem
+                      label="Nomor Perjalanan"
+                      value={trip.trip_number}
+                      bold
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem label="Nomor SPD" value={trip.letter_number} />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem label="Tujuan" value={trip.destination} />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem label="Keperluan" value={trip.purpose} />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem
+                      label="Tanggal Keberangkatan"
+                      value={formatDate(trip.departure_date)}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem
+                      label="Tanggal Kepulangan"
+                      value={formatDate(trip.return_date)}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem
+                      label="Durasi"
+                      value={`${trip.duration_days || 0} Hari`}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <DetailItem
+                      label="Malam Menginap"
+                      value={`${trip.hotel_nights || 0} Malam`}
+                    />
+                  </Grid>
+                  <Grid item xs={12}>
+                    <DetailItem
+                      label="Catatan Pengajuan"
+                      value={trip.notes || "-"}
+                    />
+                  </Grid>
+                </Grid>
+              </DetailSection>
             </Grid>
           </Grid>
-        </DetailSection>
 
-        <Divider sx={{ mb: 3 }} />
-
-        <DetailSection
-          title="Rincian Estimasi Biaya"
-          icon={<ReceiptLong color="primary" />}
-        >
-          <Grid container spacing={2}>
-            <Grid item xs={12} sm={4}>
-              <DetailItem
-                label="Transportasi"
-                value={formatRupiah(trip.transport_estimate)}
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={4}>
-              <DetailItem
-                label="Hotel"
-                value={formatRupiah(trip.hotel_estimate)}
-              />
-            </Grid>
-
-            <Grid item xs={12} sm={4}>
-              <DetailItem
-                label="Food & Beverage"
-                value={formatRupiah(trip.fnb_estimate)}
-              />
-            </Grid>
-
-            <Grid item xs={12}>
-              <Paper
-                variant="outlined"
-                sx={{
-                  p: 2,
-                  borderRadius: 2,
-                  bgcolor: "action.hover",
-                }}
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: {
+                xs: "minmax(0, 1fr)",
+                md: "repeat(2, minmax(0, 1fr))",
+                lg: "repeat(3, minmax(0, 1fr))",
+              },
+              gap: { xs: 2.5, md: 2.5, lg: 2 },
+              alignItems: "start",
+              mt: 1,
+              "& > *": { minWidth: 0 },
+            }}
+          >
+            <Box sx={{ minWidth: 0 }}>
+              <DetailSection
+                title="Rincian Estimasi Biaya"
+                icon={<ReceiptLong fontSize="small" />}
               >
-                <Typography color="text.secondary" fontSize={12}>
-                  Total Estimasi
-                </Typography>
+                <TableContainer
+                  component={Paper}
+                  variant="outlined"
+                  elevation={0}
+                  sx={{
+                    width: "100%",
+                    maxWidth: "100%",
+                    borderRadius: 1,
+                    overflowX: "hidden",
+                  }}
+                >
+                  <Table
+                    size="small"
+                    sx={{
+                      width: "100%",
+                      minWidth: 0,
+                      tableLayout: "fixed",
+                      "& th, & td": {
+                        px: { xs: 1, sm: 1.25 },
+                        py: 1.15,
+                        fontSize: { xs: 11, sm: 12 },
+                      },
+                    }}
+                  >
+                    <colgroup>
+                      <col style={{ width: "55%" }} />
+                      <col style={{ width: "45%" }} />
+                    </colgroup>
+                    <TableHead>
+                      <TableRow sx={{ bgcolor: "#2D4052" }}>
+                        <TableCell sx={{ color: "#fff", fontWeight: 700 }}>
+                          Komponen
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          sx={{
+                            color: "#fff",
+                            fontWeight: 700,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          Estimasi
+                        </TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {[
+                        ["Transportasi", trip.transport_estimate],
+                        ["Hotel", trip.hotel_estimate],
+                        ["Food & Beverage", trip.fnb_estimate],
+                      ].map(([label, value]) => (
+                        <TableRow key={label}>
+                          <TableCell sx={{ overflowWrap: "anywhere" }}>
+                            {label}
+                          </TableCell>
+                          <TableCell
+                            align="right"
+                            sx={{ fontWeight: 700, whiteSpace: "nowrap" }}
+                          >
+                            {formatRupiah(value)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
 
-                <Typography variant="h5" fontWeight={800} mt={0.5}>
-                  {formatRupiah(trip.total_estimate)}
-                </Typography>
-              </Paper>
-            </Grid>
-          </Grid>
-        </DetailSection>
+                <Paper
+                  elevation={0}
+                  sx={{
+                    mt: 1.25,
+                    width: "100%",
+                    boxSizing: "border-box",
+                    p: 1.5,
+                    borderRadius: 1,
+                    bgcolor: "#EAF3F8",
+                    border: "1px solid #C9DFEC",
+                  }}
+                >
+                  <Typography
+                    color="text.secondary"
+                    fontSize={11}
+                    fontWeight={700}
+                  >
+                    TOTAL ESTIMASI
+                  </Typography>
+                  <Typography
+                    sx={{
+                      fontSize: { xs: 18, sm: 20 },
+                      fontWeight: 800,
+                      color: "#245F8F",
+                      mt: 0.25,
+                      overflowWrap: "anywhere",
+                    }}
+                  >
+                    {formatRupiah(trip.total_estimate)}
+                  </Typography>
+                </Paper>
+              </DetailSection>
+            </Box>
 
-        <Divider sx={{ mb: 3 }} />
-
-        <DetailSection
-          title="Informasi Pencairan Finance"
-          icon={<Payments color="primary" />}
-        >
-          {trip.disbursement_id ? (
-            <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
-              <Stack
-                direction={{ xs: "column", sm: "row" }}
-                justifyContent="space-between"
-                alignItems={{ xs: "flex-start", sm: "center" }}
-                spacing={1}
-                mb={2}
+            <Box sx={{ minWidth: 0 }}>
+              <DetailSection
+                title="Informasi Pencairan Finance"
+                icon={<Payments fontSize="small" />}
               >
-                <Typography fontWeight={700}>Pencairan Tercatat</Typography>
+                {trip.disbursement_id ? (
+                  <Paper
+                    variant="outlined"
+                    elevation={0}
+                    sx={{ p: 2, borderRadius: 1 }}
+                  >
+                    <Stack
+                      direction="row"
+                      justifyContent="space-between"
+                      alignItems="center"
+                      spacing={1}
+                      mb={2}
+                    >
+                      <Typography fontWeight={700} fontSize={13}>
+                        Pencairan Tercatat
+                      </Typography>
+                      <Chip
+                        label={trip.disbursement_status || "PAID"}
+                        color="success"
+                        size="small"
+                      />
+                    </Stack>
+                    <Grid container spacing={2}>
+                      <Grid item xs={12} sm={6}>
+                        <DetailItem
+                          label="Nominal Pencairan"
+                          value={formatRupiah(trip.disbursement_amount)}
+                          bold
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={6}>
+                        <DetailItem
+                          label="Metode Pembayaran"
+                          value={
+                            trip.payment_method === "BANK_TRANSFER"
+                              ? "Bank Transfer"
+                              : trip.payment_method === "CASH"
+                                ? "Cash"
+                                : trip.payment_method
+                          }
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={6}>
+                        <DetailItem
+                          label="Nomor Referensi Transfer"
+                          value={trip.payment_reference || "-"}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={6}>
+                        <DetailItem
+                          label="Tanggal Pembayaran"
+                          value={formatDate(trip.payment_date)}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={6}>
+                        <DetailItem
+                          label="Diproses Oleh"
+                          value={trip.processed_by_name || "-"}
+                        />
+                      </Grid>
+                      <Grid item xs={12} sm={6}>
+                        <DetailItem
+                          label="Waktu Proses"
+                          value={formatDateTime(trip.processed_at)}
+                        />
+                      </Grid>
+                      <Grid item xs={12}>
+                        <DetailItem
+                          label="Catatan Finance"
+                          value={trip.payment_notes || "-"}
+                        />
+                      </Grid>
+                    </Grid>
+                  </Paper>
+                ) : (
+                  <Alert severity="info" sx={{ borderRadius: 1 }}>
+                    Belum ada pencairan dana yang tercatat oleh Finance.
+                  </Alert>
+                )}
+              </DetailSection>
+            </Box>
 
-                <Chip
-                  label={trip.disbursement_status || "PAID"}
-                  color="success"
-                  size="small"
-                />
-              </Stack>
+            <Box sx={{ minWidth: 0 }}>
+              <DetailSection
+                title="Riwayat Approval"
+                icon={<History fontSize="small" />}
+              >
+                {approvalHistory.length > 0 ? (
+                  <Stack spacing={1.25}>
+                    {approvalHistory.map((approval) => (
+                      <Paper
+                        key={approval.id}
+                        variant="outlined"
+                        elevation={0}
+                        sx={{
+                          p: 1.5,
+                          pr: 11,
+                          borderRadius: 1.5,
+                          position: "relative",
+                          minHeight: 76,
+                        }}
+                      >
+                        <Chip
+                          size="small"
+                          label={approval.status}
+                          color={getStatusColor(approval.status)}
+                          sx={{
+                            position: "absolute",
+                            top: 12,
+                            right: 12,
+                            fontWeight: 700,
+                            maxWidth: "45%",
+                          }}
+                        />
+                        <Box sx={{ minWidth: 0 }}>
+                          <Typography
+                            fontWeight={700}
+                            fontSize={10}
+                            sx={{ overflowWrap: "anywhere" }}
+                          >
+                            {approval.approval_stage}
+                          </Typography>
+                          <Typography
+                            fontSize={10}
+                            color="text.secondary"
+                            sx={{ overflowWrap: "anywhere" }}
+                          >
+                            {approval.approver_name || "-"}
+                            {approval.approver_role
+                              ? ` • ${approval.approver_role}`
+                              : ""}
+                          </Typography>
+                        </Box>
+                        <Typography fontSize={11} color="text.secondary" mt={1}>
+                          {formatDateTime(approval.action_at)}
+                        </Typography>
+                        {approval.comments && (
+                          <Typography fontSize={10} mt={0.75}>
+                            Catatan: {approval.comments}
+                          </Typography>
+                        )}
+                      </Paper>
+                    ))}
+                  </Stack>
+                ) : (
+                  <Typography color="text.secondary" fontSize={13}>
+                    Belum ada riwayat approval.
+                  </Typography>
+                )}
+              </DetailSection>
+            </Box>
+          </Box>
 
-              <Grid container spacing={2}>
-                <Grid item xs={12} sm={6}>
-                  <DetailItem
-                    label="Nominal Pencairan"
-                    value={formatRupiah(trip.disbursement_amount)}
-                    bold
-                  />
-                </Grid>
-
-                <Grid item xs={12} sm={6}>
-                  <DetailItem
-                    label="Metode Pembayaran"
-                    value={
-                      trip.payment_method === "BANK_TRANSFER"
-                        ? "Bank Transfer"
-                        : trip.payment_method === "CASH"
-                          ? "Cash"
-                          : trip.payment_method
-                    }
-                  />
-                </Grid>
-
-                <Grid item xs={12} sm={6}>
-                  <DetailItem
-                    label="Nomor Referensi Transfer"
-                    value={trip.payment_reference || "-"}
-                  />
-                </Grid>
-
-                <Grid item xs={12} sm={6}>
-                  <DetailItem
-                    label="Tanggal Pembayaran"
-                    value={formatDate(trip.payment_date)}
-                  />
-                </Grid>
-
-                <Grid item xs={12} sm={6}>
-                  <DetailItem
-                    label="Diproses Oleh"
-                    value={trip.processed_by_name || "-"}
-                  />
-                </Grid>
-
-                <Grid item xs={12} sm={6}>
-                  <DetailItem
-                    label="Waktu Proses"
-                    value={formatDateTime(trip.processed_at)}
-                  />
-                </Grid>
-
-                <Grid item xs={12}>
-                  <DetailItem
-                    label="Catatan Finance"
-                    value={trip.payment_notes || "-"}
-                  />
-                </Grid>
-              </Grid>
-            </Paper>
-          ) : (
-            <Alert severity="info">
-              Belum ada pencairan dana yang tercatat oleh Finance.
+          {trip.rejection_reason && (
+            <Alert severity="error" sx={{ borderRadius: 1, mt: 2.5 }}>
+              Alasan penolakan: {trip.rejection_reason}
             </Alert>
           )}
-        </DetailSection>
-
-        <Divider sx={{ mb: 3 }} />
-
-        <DetailSection
-          title="Riwayat Approval"
-          icon={<History color="primary" />}
-        >
-          {approvalHistory.length > 0 ? (
-            <Stack spacing={2}>
-              {approvalHistory.map((approval) => (
-                <Paper
-                  key={approval.id}
-                  variant="outlined"
-                  sx={{ p: 2, borderRadius: 2 }}
-                >
-                  <Stack
-                    direction={{ xs: "column", sm: "row" }}
-                    justifyContent="space-between"
-                    alignItems={{ xs: "flex-start", sm: "center" }}
-                    spacing={1}
-                  >
-                    <Box>
-                      <Typography fontWeight={700}>
-                        {approval.approval_stage}
-                      </Typography>
-
-                      <Typography fontSize={13} color="text.secondary">
-                        {approval.approver_name || "-"}
-                        {approval.approver_role
-                          ? ` • ${approval.approver_role}`
-                          : ""}
-                      </Typography>
-                    </Box>
-
-                    <Chip
-                      size="small"
-                      label={approval.status}
-                      color={getStatusColor(approval.status)}
-                    />
-                  </Stack>
-
-                  <Typography fontSize={12} color="text.secondary" mt={1}>
-                    {formatDateTime(approval.action_at)}
-                  </Typography>
-
-                  {approval.comments && (
-                    <Typography fontSize={13} mt={1}>
-                      Catatan: {approval.comments}
-                    </Typography>
-                  )}
-                </Paper>
-              ))}
-            </Stack>
-          ) : (
-            <Typography color="text.secondary" fontSize={13}>
-              Belum ada riwayat approval.
-            </Typography>
-          )}
-        </DetailSection>
-
-        {trip.rejection_reason && (
-          <Alert severity="error" sx={{ mt: 2 }}>
-            Alasan penolakan: {trip.rejection_reason}
-          </Alert>
-        )}
+        </Box>
       </DialogContent>
 
       <Divider />
-
-      <DialogActions sx={{ p: 2, justifyContent: "space-between" }}>
+      <DialogActions
+        sx={{
+          px: { xs: 2, md: 3 },
+          py: 1.5,
+          bgcolor: "#fff",
+          justifyContent: "space-between",
+          position: "sticky",
+          bottom: 0,
+          zIndex: 1,
+        }}
+      >
         <Box>
           {trip.status === "PENDING_HR" && (
             <Stack direction="row" spacing={1}>
@@ -590,7 +744,11 @@ function BusinessTripDetailDialog({
             </Stack>
           )}
         </Box>
-        <Button variant="outlined" onClick={onClose}>
+        <Button
+          variant="outlined"
+          onClick={onClose}
+          sx={{ borderRadius: 1, px: 2.5 }}
+        >
           Tutup
         </Button>
       </DialogActions>
@@ -614,6 +772,9 @@ export default function BusinessTripHR() {
   const [approvalDialogOpen, setApprovalDialogOpen] = useState(false);
   const [approvalAction, setApprovalAction] = useState("");
   const [approvalComments, setApprovalComments] = useState("");
+  const [hrAccommodationName, setHrAccommodationName] = useState("");
+  const [hrHotelRate, setHrHotelRate] = useState("");
+  const [hrFnbRate, setHrFnbRate] = useState("");
   const [approvalLoading, setApprovalLoading] = useState(false);
 
   const fetchData = useCallback(async () => {
@@ -741,6 +902,39 @@ export default function BusinessTripHR() {
     setDetailOpen(true);
   };
 
+  // SPD dapat dicetak setelah approval Director selesai.
+  const isDirectorApproved = (trip) =>
+    ["PENDING_FINANCE", "ON_TRIP", "PENDING_SETTLEMENT", "COMPLETED"].includes(
+      trip?.status,
+    );
+
+  const handleDownloadSPD = async (trip) => {
+    if (!trip?.id) return;
+
+    try {
+      const response = await api.get(`/business-trips/${trip.id}/letter/pdf`, {
+        responseType: "blob",
+      });
+
+      const blob = new Blob([response.data], {
+        type: response.headers?.["content-type"] || "application/pdf",
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `SPD-${trip.trip_number || trip.id}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("DOWNLOAD SPD ERROR:", err?.response?.data || err);
+      window.alert(
+        "Gagal mengunduh SPD. Pastikan endpoint PDF SPD sudah tersedia di backend.",
+      );
+    }
+  };
+
   const handleCloseDetail = () => {
     setDetailOpen(false);
     setSelectedTrip(null);
@@ -749,6 +943,9 @@ export default function BusinessTripHR() {
   const openApprovalDialog = (action) => {
     setApprovalAction(action);
     setApprovalComments("");
+    setHrAccommodationName(selectedTrip?.accommodation_name || "");
+    setHrHotelRate(selectedTrip?.hotel_rate ?? "");
+    setHrFnbRate(selectedTrip?.fnb_rate ?? "");
     setApprovalDialogOpen(true);
   };
 
@@ -760,12 +957,38 @@ export default function BusinessTripHR() {
       return;
     }
 
+    if (approvalAction === "APPROVE") {
+      if (
+        !hrAccommodationName.trim() ||
+        hrHotelRate === "" ||
+        hrFnbRate === ""
+      ) {
+        window.alert(
+          "Lengkapi nama penginapan, tarif hotel per malam, dan uang makan per hari.",
+        );
+        return;
+      }
+      if (
+        [hrHotelRate, hrFnbRate].some(
+          (value) => !Number.isFinite(Number(value)) || Number(value) < 0,
+        )
+      ) {
+        window.alert(
+          "Tarif hotel dan uang makan harus berupa angka nol atau lebih.",
+        );
+        return;
+      }
+    }
+
     setApprovalLoading(true);
 
     try {
       await api.post(`/business-trips/approvals/${selectedTrip.id}/hr-action`, {
         action: approvalAction,
         comments: approvalComments.trim(),
+        accommodation_name: hrAccommodationName.trim(),
+        hotel_rate: Number(hrHotelRate),
+        fnb_rate: Number(hrFnbRate),
       });
 
       window.alert(
@@ -1291,11 +1514,31 @@ export default function BusinessTripHR() {
                       </TableCell>
 
                       <TableCell>
-                        <Chip
-                          label={getStatusLabel(trip.status)}
-                          color={getStatusColor(trip.status)}
-                          size="small"
-                        />
+                        {isDirectorApproved(trip) ? (
+                          <Button
+                            size="small"
+                            variant="contained"
+                            color="primary"
+                            startIcon={<PictureAsPdf />}
+                            onClick={() => handleDownloadSPD(trip)}
+                            sx={{
+                              borderRadius: 1,
+                              fontSize: 11,
+                              fontWeight: 700,
+                              whiteSpace: "nowrap",
+                              textTransform: "none",
+                              boxShadow: "none",
+                            }}
+                          >
+                            Cetak SPD
+                          </Button>
+                        ) : (
+                          <Chip
+                            label={getStatusLabel(trip.status)}
+                            color={getStatusColor(trip.status)}
+                            size="small"
+                          />
+                        )}
                       </TableCell>
 
                       <TableCell>
@@ -1401,6 +1644,42 @@ export default function BusinessTripHR() {
               ? `Setujui pengajuan ${selectedTrip?.trip_number || "Business Trip"}?`
               : `Tolak pengajuan ${selectedTrip?.trip_number || "Business Trip"}?`}
           </Typography>
+          {approvalAction === "APPROVE" ? (
+            <Stack spacing={2} sx={{ mb: 2 }}>
+              <Alert severity="info">
+                HR dapat menetapkan atau mengubah data penginapan dan uang makan
+                sebelum pengajuan diteruskan ke Director.
+              </Alert>
+              <TextField
+                fullWidth
+                label="Nama Penginapan / Hotel"
+                value={hrAccommodationName}
+                onChange={(event) => setHrAccommodationName(event.target.value)}
+                disabled={approvalLoading}
+                required
+              />
+              <TextField
+                fullWidth
+                type="number"
+                label="Harga Penginapan / Malam (Rp)"
+                value={hrHotelRate}
+                onChange={(event) => setHrHotelRate(event.target.value)}
+                inputProps={{ min: 0 }}
+                disabled={approvalLoading}
+                required
+              />
+              <TextField
+                fullWidth
+                type="number"
+                label="Uang Makan / Hari (Rp)"
+                value={hrFnbRate}
+                onChange={(event) => setHrFnbRate(event.target.value)}
+                inputProps={{ min: 0 }}
+                disabled={approvalLoading}
+                required
+              />
+            </Stack>
+          ) : null}
           <TextField
             fullWidth
             multiline

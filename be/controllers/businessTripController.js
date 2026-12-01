@@ -147,6 +147,10 @@ exports.create = async (req, res) => {
       return_date,
       transport_estimate,
       notes,
+      hr_determines_accommodation = false,
+      accommodation_name,
+      hotel_rate,
+      fnb_rate,
     } = req.body;
 
     // -----------------------------------------------
@@ -185,6 +189,33 @@ exports.create = async (req, res) => {
         success: false,
         message: "Estimasi transport tidak valid.",
       });
+    }
+
+    const hrDeterminesAccommodation = hr_determines_accommodation === true;
+    const accommodationName =
+      typeof accommodation_name === "string" ? accommodation_name.trim() : "";
+    const requestedHotelRate = hotel_rate == null ? null : Number(hotel_rate);
+    const requestedFnbRate = fnb_rate == null ? null : Number(fnb_rate);
+
+    if (!hrDeterminesAccommodation) {
+      if (!accommodationName) {
+        return res.status(400).json({
+          success: false,
+          message: "Nama penginapan wajib diisi jika tidak ditentukan HR.",
+        });
+      }
+
+      if (
+        !Number.isFinite(requestedHotelRate) ||
+        requestedHotelRate < 0 ||
+        !Number.isFinite(requestedFnbRate) ||
+        requestedFnbRate < 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Tarif penginapan dan uang makan tidak valid.",
+        });
+      }
     }
 
     if (notes != null && typeof notes !== "string") {
@@ -339,7 +370,12 @@ exports.create = async (req, res) => {
         ) AS fnb_estimate
       WHERE $2::date >= $1::date
       `,
-      [departure_date, return_date, rate.hotel_limit, rate.fnb_rate],
+      [
+        departure_date,
+        return_date,
+        hrDeterminesAccommodation ? 0 : requestedHotelRate,
+        hrDeterminesAccommodation ? 0 : requestedFnbRate,
+      ],
     );
 
     if (!calculationResult.rowCount) {
@@ -382,6 +418,8 @@ exports.create = async (req, res) => {
 
         hotel_rate,
         fnb_rate,
+        accommodation_name,
+        hr_determines_accommodation,
 
         transport_estimate,
         hotel_estimate,
@@ -399,8 +437,9 @@ exports.create = async (req, res) => {
       VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8,
         $9, $10, $11, $12, $13, $14,
-        $15, $16, $17, $18, $19, $20,
-        $21, 'PENDING_MANAGER', $22,
+        $15, $16, $17, $18,
+        $19, $20, $21, $22,
+        $23, 'PENDING_MANAGER', $24,
         NOW(), NOW(), NOW()
       )
       RETURNING *
@@ -422,8 +461,10 @@ exports.create = async (req, res) => {
         calculation.duration_days,
         calculation.hotel_nights,
 
-        rate.hotel_limit,
-        rate.fnb_rate,
+        hrDeterminesAccommodation ? null : requestedHotelRate,
+        hrDeterminesAccommodation ? null : requestedFnbRate,
+        hrDeterminesAccommodation ? null : accommodationName,
+        hrDeterminesAccommodation,
 
         transportAmount,
         hotelEstimate,
