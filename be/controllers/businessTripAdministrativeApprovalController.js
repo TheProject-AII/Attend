@@ -28,7 +28,6 @@ const STAGES = {
 
 // =====================================================
 // VALIDASI USER ADMINISTRATIF
-// Role diambil ulang dari database, bukan dari body.
 // =====================================================
 async function getAuthorizedUser(client, userId, expectedRoleId) {
   const result = await client.query(
@@ -48,9 +47,7 @@ async function getAuthorizedUser(client, userId, expectedRoleId) {
     [userId],
   );
 
-  if (!result.rowCount) {
-    return null;
-  }
+  if (!result.rowCount) return null;
 
   const user = result.rows[0];
 
@@ -63,7 +60,6 @@ async function getAuthorizedUser(client, userId, expectedRoleId) {
 
 // =====================================================
 // GET DAFTAR PENDING HR
-// GET /api/business-trips/approvals/hr
 // =====================================================
 exports.getHRApprovals = async (req, res) => {
   try {
@@ -128,7 +124,6 @@ exports.getHRApprovals = async (req, res) => {
 
 // =====================================================
 // GET DAFTAR PENDING DIRECTOR
-// GET /api/business-trips/approvals/director
 // =====================================================
 exports.getDirectorApprovals = async (req, res) => {
   try {
@@ -202,6 +197,7 @@ async function processAdministrativeApproval(req, res, stage) {
     const tripId = Number(req.params.id);
 
     const action = String(req.body.action || "").toUpperCase();
+
     const comments =
       typeof req.body.comments === "string" ? req.body.comments.trim() : "";
 
@@ -228,7 +224,7 @@ async function processAdministrativeApproval(req, res, stage) {
 
     await client.query("BEGIN");
 
-    // Pastikan user benar-benar HR atau Director.
+    // Validasi role dari database.
     const authorizedUser = await getAuthorizedUser(
       client,
       userId,
@@ -303,9 +299,9 @@ async function processAdministrativeApproval(req, res, stage) {
 
     const approval = approvalResult.rows[0];
 
-    // -----------------------------------------------
+    // =================================================
     // REJECT
-    // -----------------------------------------------
+    // =================================================
     if (action === "REJECT") {
       await client.query(
         `
@@ -341,9 +337,85 @@ async function processAdministrativeApproval(req, res, stage) {
       });
     }
 
-    // -----------------------------------------------
-    // APPROVE: CARI APPROVER TAHAP BERIKUTNYA
-    // -----------------------------------------------
+    // =================================================
+    // HR: FINALISASI DATA PENGINAPAN & UANG MAKAN
+    // =================================================
+    if (stage.approvalStage === "HR") {
+      const accommodationName = String(
+        req.body.accommodation_name ?? trip.accommodation_name ?? "",
+      ).trim();
+
+      const hotelRate = Number(req.body.hotel_rate ?? trip.hotel_rate);
+
+      const fnbRate = Number(req.body.fnb_rate ?? trip.fnb_rate);
+
+      if (
+        !accommodationName ||
+        !Number.isFinite(hotelRate) ||
+        hotelRate < 0 ||
+        !Number.isFinite(fnbRate) ||
+        fnbRate < 0
+      ) {
+        await client.query("ROLLBACK");
+
+        return res.status(400).json({
+          success: false,
+          message:
+            "HR wajib melengkapi nama penginapan, tarif hotel per malam, dan uang makan per hari sebelum menyetujui.",
+        });
+      }
+
+      const durationDays = Number(trip.duration_days || 0);
+
+      const hotelNights = Number(
+        trip.hotel_nights ?? Math.max(durationDays - 1, 0),
+      );
+
+      const hotelEstimate = hotelNights * hotelRate;
+      const fnbEstimate = durationDays * fnbRate;
+
+      const transportEstimate = Number(trip.transport_estimate || 0);
+
+      const totalEstimate = transportEstimate + hotelEstimate + fnbEstimate;
+
+      // Simpan nilai final dari HR.
+      await client.query(
+        `
+        UPDATE business_trips
+        SET
+          accommodation_name = $1,
+          hotel_rate = $2,
+          fnb_rate = $3,
+          hotel_estimate = $4,
+          fnb_estimate = $5,
+          total_estimate = $6,
+          updated_at = NOW()
+        WHERE id = $7
+        `,
+        [
+          accommodationName,
+          hotelRate,
+          fnbRate,
+          hotelEstimate,
+          fnbEstimate,
+          totalEstimate,
+          tripId,
+        ],
+      );
+
+      Object.assign(trip, {
+        accommodation_name: accommodationName,
+        hotel_rate: hotelRate,
+        fnb_rate: fnbRate,
+        hotel_estimate: hotelEstimate,
+        fnb_estimate: fnbEstimate,
+        total_estimate: totalEstimate,
+      });
+    }
+
+    // =================================================
+    // CARI APPROVER TAHAP BERIKUTNYA
+    // =================================================
     const nextApproverResult = await client.query(
       `
       SELECT
@@ -371,12 +443,9 @@ async function processAdministrativeApproval(req, res, stage) {
 
     const nextApprover = nextApproverResult.rows[0];
 
-    // Buat approval berikutnya.
-
-    // =============================================
-    // KHUSUS DIRECTOR: TERBITKAN SPD OTOMATIS
-    // =============================================
-
+    // =================================================
+    // DIRECTOR: TERBITKAN SPD OTOMATIS
+    // =================================================
     let issuedLetter = null;
 
     if (stage.approvalStage === "DIRECTOR") {
@@ -384,7 +453,6 @@ async function processAdministrativeApproval(req, res, stage) {
 
       const letterNumber = `SPD/${trip.trip_number || trip.id}/${currentYear}`;
 
-      // Ambil identitas perusahaan berdasarkan karyawan yang mengajukan.
       const employeeCompanyResult = await client.query(
         `
         SELECT
@@ -430,7 +498,7 @@ async function processAdministrativeApproval(req, res, stage) {
 
       const issuedAt = new Date().toISOString();
 
-      // Snapshot seluruh data SPD ketika Direktur menyetujui.
+      // Snapshot final data SPD.
       const letterData = {
         trip_number: trip.trip_number,
 
@@ -446,13 +514,27 @@ async function processAdministrativeApproval(req, res, stage) {
 
         destination: trip.destination,
         purpose: trip.purpose,
+
         departure_date: trip.departure_date,
         return_date: trip.return_date,
-        duration_days: trip.duration_days,
+
+        duration_days: Number(trip.duration_days || 0),
+        duration_nights: Number(trip.hotel_nights || 0),
+        hotel_nights: Number(trip.hotel_nights || 0),
+
+        accommodation: trip.accommodation_name,
+        accommodation_name: trip.accommodation_name,
+
+        hotel_rate: Number(trip.hotel_rate || 0),
+        fnb_rate: Number(trip.fnb_rate || 0),
+
+        hotel_estimate: Number(trip.hotel_estimate || 0),
+        fnb_estimate: Number(trip.fnb_estimate || 0),
+        transport_estimate: Number(trip.transport_estimate || 0),
+        total_estimate: Number(trip.total_estimate || 0),
 
         issued_at: issuedAt,
 
-        // Snapshot identitas perusahaan.
         company: {
           id: employeeCompany.company_id,
           name: employeeCompany.company_name,
@@ -462,7 +544,6 @@ async function processAdministrativeApproval(req, res, stage) {
           logo_path: employeeCompany.company_logo_path,
         },
 
-        // Field tambahan agar kompatibel dengan controller PDF.
         company_name: employeeCompany.company_name,
         company_address: employeeCompany.company_address,
         company_phone: employeeCompany.company_phone,
@@ -509,10 +590,9 @@ async function processAdministrativeApproval(req, res, stage) {
       }
     }
 
-    // =============================================
+    // =================================================
     // SELESAIKAN APPROVAL SAAT INI
-    // =============================================
-
+    // =================================================
     await client.query(
       `
       UPDATE business_trip_approvals
@@ -526,10 +606,9 @@ async function processAdministrativeApproval(req, res, stage) {
       [comments || null, approval.id],
     );
 
-    // =============================================
+    // =================================================
     // BUAT APPROVAL BERIKUTNYA
-    // =============================================
-
+    // =================================================
     await client.query(
       `
       INSERT INTO business_trip_approvals (
@@ -555,10 +634,9 @@ async function processAdministrativeApproval(req, res, stage) {
       ],
     );
 
-    // =============================================
+    // =================================================
     // UPDATE STATUS PENGAJUAN
-    // =============================================
-
+    // =================================================
     await client.query(
       `
       UPDATE business_trips
@@ -579,11 +657,13 @@ async function processAdministrativeApproval(req, res, stage) {
         stage.approvalStage === "DIRECTOR"
           ? "Pengajuan disetujui. SPD berhasil diterbitkan dan diteruskan ke Finance."
           : `Pengajuan disetujui dan diteruskan ke ${stage.nextStage}.`,
+
       next_approver: {
         id: nextApprover.id,
         name: nextApprover.name,
         role: nextApprover.role_name,
       },
+
       letter: issuedLetter
         ? {
             id: issuedLetter.id,
@@ -626,20 +706,18 @@ exports.directorAction = async (req, res) => {
 
 // =====================================================
 // GET SEMUA BUSINESS TRIP UNTUK MONITORING HR
-// GET /api/business-trips/hr/all
 // =====================================================
 exports.getAllBusinessTripsHR = async (req, res) => {
   try {
     const userId = Number(req.user.id);
 
-    // Validasi akun HR
     const userResult = await pool.query(
       `
-        SELECT id, role_id, status
-        FROM users
-        WHERE id = $1
-          AND status = TRUE
-        LIMIT 1
+      SELECT id, role_id, status
+      FROM users
+      WHERE id = $1
+        AND status = TRUE
+      LIMIT 1
       `,
       [userId],
     );
@@ -656,89 +734,89 @@ exports.getAllBusinessTripsHR = async (req, res) => {
 
     const result = await pool.query(
       `
+      SELECT
+        bt.*,
+
+        latest_approval.approval_stage,
+        latest_approval.approval_status,
+        latest_approval.approver_name,
+        latest_approval.approval_comments,
+        latest_approval.action_at,
+
+        disbursement.id AS disbursement_id,
+        disbursement.disbursement_amount,
+        disbursement.payment_method,
+        disbursement.payment_reference,
+        disbursement.payment_date,
+        disbursement.disbursement_status,
+        disbursement.payment_notes,
+        disbursement.processed_by_name,
+        disbursement.processed_at,
+
+        letter.letter_number,
+
+        COALESCE(approval_history.history, '[]'::json) AS approval_history
+
+      FROM business_trips bt
+
+      LEFT JOIN LATERAL (
         SELECT
-          bt.*,
+          a.approval_stage,
+          a.status AS approval_status,
+          a.approver_name,
+          a.comments AS approval_comments,
+          a.action_at
+        FROM business_trip_approvals a
+        WHERE a.business_trip_id = bt.id
+        ORDER BY a.approval_step DESC, a.id DESC
+        LIMIT 1
+      ) latest_approval ON TRUE
 
-          latest_approval.approval_stage,
-          latest_approval.approval_status,
-          latest_approval.approver_name,
-          latest_approval.approval_comments,
-          latest_approval.action_at,
+      LEFT JOIN LATERAL (
+        SELECT
+          d.id,
+          d.disbursement_amount,
+          d.payment_method,
+          d.payment_reference,
+          d.payment_date,
+          d.status AS disbursement_status,
+          d.notes AS payment_notes,
+          u.name AS processed_by_name,
+          d.processed_at
+        FROM business_trip_disbursements d
+        LEFT JOIN users u ON u.id = d.processed_by
+        WHERE d.business_trip_id = bt.id
+        ORDER BY d.id DESC
+        LIMIT 1
+      ) disbursement ON TRUE
 
-          disbursement.id AS disbursement_id,
-          disbursement.disbursement_amount,
-          disbursement.payment_method,
-          disbursement.payment_reference,
-          disbursement.payment_date,
-          disbursement.disbursement_status,
-          disbursement.payment_notes,
-          disbursement.processed_by_name,
-          disbursement.processed_at,
+      LEFT JOIN LATERAL (
+        SELECT l.letter_number
+        FROM business_trip_letters l
+        WHERE l.business_trip_id = bt.id
+        ORDER BY l.id DESC
+        LIMIT 1
+      ) letter ON TRUE
 
-          letter.letter_number,
+      LEFT JOIN LATERAL (
+        SELECT json_agg(
+          json_build_object(
+            'id', h.id,
+            'approval_step', h.approval_step,
+            'approval_stage', h.approval_stage,
+            'approver_name', h.approver_name,
+            'approver_role', h.approver_role,
+            'status', h.status,
+            'comments', h.comments,
+            'action_at', h.action_at
+          )
+          ORDER BY h.approval_step ASC, h.id ASC
+        ) AS history
+        FROM business_trip_approvals h
+        WHERE h.business_trip_id = bt.id
+      ) approval_history ON TRUE
 
-          COALESCE(approval_history.history, '[]'::json) AS approval_history
-
-        FROM business_trips bt
-
-        LEFT JOIN LATERAL (
-          SELECT
-            a.approval_stage,
-            a.status AS approval_status,
-            a.approver_name,
-            a.comments AS approval_comments,
-            a.action_at
-          FROM business_trip_approvals a
-          WHERE a.business_trip_id = bt.id
-          ORDER BY a.approval_step DESC, a.id DESC
-          LIMIT 1
-        ) latest_approval ON TRUE
-
-        LEFT JOIN LATERAL (
-          SELECT
-            d.id,
-            d.disbursement_amount,
-            d.payment_method,
-            d.payment_reference,
-            d.payment_date,
-            d.status AS disbursement_status,
-            d.notes AS payment_notes,
-            u.name AS processed_by_name,
-            d.processed_at
-          FROM business_trip_disbursements d
-          LEFT JOIN users u ON u.id = d.processed_by
-          WHERE d.business_trip_id = bt.id
-          ORDER BY d.id DESC
-          LIMIT 1
-        ) disbursement ON TRUE
-
-        LEFT JOIN LATERAL (
-          SELECT l.letter_number
-          FROM business_trip_letters l
-          WHERE l.business_trip_id = bt.id
-          ORDER BY l.id DESC
-          LIMIT 1
-        ) letter ON TRUE
-
-        LEFT JOIN LATERAL (
-          SELECT json_agg(
-            json_build_object(
-              'id', h.id,
-              'approval_step', h.approval_step,
-              'approval_stage', h.approval_stage,
-              'approver_name', h.approver_name,
-              'approver_role', h.approver_role,
-              'status', h.status,
-              'comments', h.comments,
-              'action_at', h.action_at
-            )
-            ORDER BY h.approval_step ASC, h.id ASC
-          ) AS history
-          FROM business_trip_approvals h
-          WHERE h.business_trip_id = bt.id
-        ) approval_history ON TRUE
-
-        ORDER BY bt.submitted_at DESC NULLS LAST, bt.id DESC
+      ORDER BY bt.submitted_at DESC NULLS LAST, bt.id DESC
       `,
     );
 

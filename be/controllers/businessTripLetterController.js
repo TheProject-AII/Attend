@@ -71,6 +71,14 @@ function formatDateTime(value) {
 // DURASI BERDASARKAN KELIPATAN 24 JAM
 // =============================================
 
+function formatCurrency(value) {
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    maximumFractionDigits: 0,
+  }).format(Number(value || 0));
+}
+
 function calculateTripDuration(departure, returning) {
   if (!departure || !returning) {
     return {
@@ -114,9 +122,7 @@ function resolveCompanyLogo(logoPath) {
   }
 
   const backendDir = path.resolve(__dirname, "..");
-
   const normalized = logoPath.trim().replace(/\\/g, "/").replace(/^\/+/, "");
-
   const resolved = path.resolve(backendDir, normalized);
   const relative = path.relative(backendDir, resolved);
 
@@ -186,14 +192,12 @@ function drawCheckboxOptions(doc, options, x, y, maxWidth) {
       currentY += 12;
     }
 
-    // Draw checkbox.
     doc
       .rect(currentX, currentY + 1, boxSize, boxSize)
       .lineWidth(0.8)
       .strokeColor("#333333")
       .stroke();
 
-    // Draw checkmark.
     if (option.checked) {
       doc
         .moveTo(currentX + 1.5, currentY + 5)
@@ -255,17 +259,14 @@ function drawTable(doc, rows, startY, options = {}) {
       Math.max(labelHeight, valueHeight) + 7,
     );
 
-    // Label cell.
     doc
       .rect(x, y, labelWidth, rowHeight)
       .fillAndStroke(COLORS.label, COLORS.border);
 
-    // Value cell.
     doc
       .rect(x + labelWidth, y, valueWidth, rowHeight)
       .fillAndStroke("#FFFFFF", COLORS.border);
 
-    // Label text.
     doc
       .fillColor(COLORS.text)
       .font("Times-Bold")
@@ -275,7 +276,6 @@ function drawTable(doc, rows, startY, options = {}) {
         lineGap: 1,
       });
 
-    // Value text or checkboxes.
     if (row.checkboxOptions) {
       drawCheckboxOptions(
         doc,
@@ -303,8 +303,6 @@ function drawTable(doc, rows, startY, options = {}) {
 
 // =============================================
 // SIGNATURE SECTION
-// REVISI: KOTAK TANDA TANGAN KOSONG
-// TANPA GARIS DAN TANPA TANDA KURUNG
 // =============================================
 
 function drawSignatureSection(doc, signatories, startY) {
@@ -317,10 +315,6 @@ function drawSignatureSection(doc, signatories, startY) {
   const headerHeight = 18;
   const signatureHeight = 43;
   const detailHeight = 34;
-
-  // =====================================
-  // HEADER ROW
-  // =====================================
 
   headers.forEach((header, index) => {
     const cellX = x + index * colWidth;
@@ -341,11 +335,6 @@ function drawSignatureSection(doc, signatories, startY) {
 
   const signatureY = startY + headerHeight;
 
-  // =====================================
-  // KOTAK TANDA TANGAN KOSONG
-  // TIDAK ADA TEKS ATAU GARIS
-  // =====================================
-
   for (let i = 0; i < 3; i++) {
     const cellX = x + i * colWidth;
 
@@ -353,10 +342,6 @@ function drawSignatureSection(doc, signatories, startY) {
       .rect(cellX, signatureY, colWidth, signatureHeight)
       .fillAndStroke("#FFFFFF", COLORS.border);
   }
-
-  // =====================================
-  // NAMA DAN JABATAN
-  // =====================================
 
   const detailY = signatureY + signatureHeight;
 
@@ -367,7 +352,6 @@ function drawSignatureSection(doc, signatories, startY) {
       .rect(cellX, detailY, colWidth, detailHeight)
       .fillAndStroke("#F8F9FB", COLORS.border);
 
-    // Name.
     doc
       .fillColor(COLORS.muted)
       .font("Times-Roman")
@@ -377,9 +361,7 @@ function drawSignatureSection(doc, signatories, startY) {
         align: "center",
       });
 
-    // Position.
     doc
-      .fillColor(COLORS.muted)
       .font("Times-Roman")
       .fontSize(7.5)
       .text(person.position || "-", cellX + 4, detailY + 19, {
@@ -536,10 +518,7 @@ exports.downloadSPD = async (req, res) => {
     if (trip.leader_id) {
       const leaderResult = await pool.query(
         `
-        SELECT
-          name,
-          position,
-          department
+        SELECT name, position, department
         FROM users
         WHERE id = $1
         LIMIT 1
@@ -571,10 +550,7 @@ exports.downloadSPD = async (req, res) => {
         status
       FROM business_trip_approvals
       WHERE business_trip_id = $1
-        AND approval_stage IN (
-          'HR',
-          'DIRECTOR'
-        )
+        AND approval_stage IN ('HR', 'DIRECTOR')
       ORDER BY approval_step ASC
       `,
       [tripId],
@@ -590,7 +566,6 @@ exports.downloadSPD = async (req, res) => {
     );
 
     const hrName = getValue(hrApproval?.approver_name);
-
     const directorName = getValue(directorApproval?.approver_name);
 
     // =====================================
@@ -598,7 +573,6 @@ exports.downloadSPD = async (req, res) => {
     // =====================================
 
     const departureValue = letterData.departure_date || trip.departure_date;
-
     const returnValue = letterData.return_date || trip.return_date;
 
     const duration = calculateTripDuration(departureValue, returnValue);
@@ -626,6 +600,30 @@ exports.downloadSPD = async (req, res) => {
       letterData.accommodation_name,
       trip.accommodation,
       trip.accommodation_name,
+    );
+
+    // Nilai biaya diambil dari snapshot SPD terlebih dahulu agar isi PDF
+    // tetap konsisten dengan data saat Director menyetujui perjalanan.
+    const hotelRate = Number(letterData.hotel_rate ?? trip.hotel_rate ?? 0);
+
+    const fnbRate = Number(letterData.fnb_rate ?? trip.fnb_rate ?? 0);
+
+    const hotelEstimate = Number(
+      letterData.hotel_estimate ?? trip.hotel_estimate ?? 0,
+    );
+
+    const fnbEstimate = Number(
+      letterData.fnb_estimate ?? trip.fnb_estimate ?? 0,
+    );
+
+    const transportEstimate = Number(
+      letterData.transport_estimate ?? trip.transport_estimate ?? 0,
+    );
+
+    const totalEstimate = Number(
+      letterData.total_estimate ??
+        trip.total_estimate ??
+        hotelEstimate + fnbEstimate + transportEstimate,
     );
 
     const data = {
@@ -664,14 +662,23 @@ exports.downloadSPD = async (req, res) => {
       purpose: getValue(letterData.purpose, trip.purpose),
 
       departure: formatDateTime(departureValue),
-
       returnDate: formatDateTime(returnValue),
 
-      durationDays: duration.days,
-      durationNights: duration.nights,
+      durationDays:
+        Number(letterData.duration_days ?? duration.days) || duration.days,
+
+      durationNights:
+        Number(letterData.duration_nights ?? duration.nights) ||
+        duration.nights,
 
       transportation,
       accommodation,
+      hotelRate,
+      fnbRate,
+      hotelEstimate,
+      fnbEstimate,
+      transportEstimate,
+      totalEstimate,
       expenseCoverage,
 
       letterNumber: getValue(trip.letter_number),
@@ -701,7 +708,6 @@ exports.downloadSPD = async (req, res) => {
     });
 
     res.setHeader("Content-Type", "application/pdf");
-
     res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
 
     doc.on("error", (error) => {
@@ -813,9 +819,7 @@ exports.downloadSPD = async (req, res) => {
         },
       ],
       y,
-      {
-        minHeight: 18,
-      },
+      { minHeight: 18 },
     );
 
     y += 14;
@@ -851,9 +855,7 @@ exports.downloadSPD = async (req, res) => {
         },
       ],
       y,
-      {
-        minHeight: 18,
-      },
+      { minHeight: 18 },
     );
 
     y += 14;
@@ -922,6 +924,22 @@ exports.downloadSPD = async (req, res) => {
         {
           label: "Accommodation / Lodging",
           value: accommodation,
+        },
+        {
+          label: "Hotel Rate / Night",
+          value: `${formatCurrency(data.hotelRate)} x ${data.durationNights} night(s) = ${formatCurrency(data.hotelEstimate)}`,
+        },
+        {
+          label: "Meal Allowance / Day",
+          value: `${formatCurrency(data.fnbRate)} x ${data.durationDays} day(s) = ${formatCurrency(data.fnbEstimate)}`,
+        },
+        {
+          label: "Transportation Estimate",
+          value: formatCurrency(data.transportEstimate),
+        },
+        {
+          label: "Total Estimated Cost",
+          value: formatCurrency(data.totalEstimate),
         },
         {
           label: "Expense & Allowance Coverage",
@@ -1034,10 +1052,15 @@ exports.downloadSPD = async (req, res) => {
       .fillColor(COLORS.muted)
       .font("Times-Italic")
       .fontSize(8)
-      .text(company.name, 55, signatureBottom + 4, {
-        width: 485,
-        align: "left",
-      });
+      .text(
+        "This document is an electronic notice generated by PRIDE and is intended for internal use only.",
+        55,
+        signatureBottom + 4,
+        {
+          width: 485,
+          align: "left",
+        },
+      );
 
     // =====================================
     // PAGE CHECK

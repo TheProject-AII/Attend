@@ -194,6 +194,22 @@ export default function EmployeeBusinessTripDetailDialog({
               value={formatDateTime(data.created_at || data.submitted_at)}
             />
           </Grid>
+          <Grid item xs={12} sm={6}>
+            <DetailItem
+              label="Nama Penginapan"
+              value={data.accommodation_name || "Menunggu penetapan HR"}
+            />
+          </Grid>
+          <Grid item xs={12} sm={6}>
+            <DetailItem
+              label="Penetapan Penginapan"
+              value={
+                data.hr_determines_accommodation
+                  ? "Ditentukan HRD"
+                  : "Diinput karyawan (dapat diubah HRD)"
+              }
+            />
+          </Grid>
           {data.notes ? (
             <Grid item xs={12}>
               <DetailItem label="Catatan" value={data.notes} />
@@ -215,13 +231,13 @@ export default function EmployeeBusinessTripDetailDialog({
           </Grid>
           <Grid item xs={12} sm={6}>
             <DetailItem
-              label="Hotel"
+              label={`Hotel (${data.hotel_nights ?? Math.max(Number(duration || 1) - 1, 0)} malam × ${formatRupiah(data.hotel_rate || 0)})`}
               value={formatRupiah(data.hotel_estimate)}
             />
           </Grid>
           <Grid item xs={12} sm={6}>
             <DetailItem
-              label="Food & Beverage"
+              label={`Uang Makan (${duration || 0} hari × ${formatRupiah(data.fnb_rate || 0)})`}
               value={formatRupiah(data.fnb_estimate)}
             />
           </Grid>

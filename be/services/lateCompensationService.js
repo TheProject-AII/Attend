@@ -160,17 +160,16 @@ async function createDebt(client, employeeId, attendanceId, date, minutes) {
 
   await client.query(
     `
-    INSERT INTO attendance_late_debts (
-      attendance_id,
-      user_id,
-      debt_date,
-      late_minutes,
-      paid_minutes,
-      remaining_minutes,
-      status
-    )
-    VALUES ($1, $2, $3, $4, 0, $4, 'UNPAID')
-    `,
+  INSERT INTO attendance_late_debts (
+    attendance_id,
+    user_id,
+    debt_date,
+    late_minutes,
+    paid_minutes,
+    status
+  )
+  VALUES ($1, $2, $3, $4, 0, 'UNPAID')
+  `,
     [attendanceId, employeeId, date, minutes],
   );
 }
@@ -211,16 +210,17 @@ async function payDebtFIFO(
 
     await client.query(
       `
-      INSERT INTO attendance_late_payments (
-        debt_id,
-        attendance_id,
-        user_id,
-        payment_date,
-        paid_minutes
-      )
-      VALUES ($1, $2, $3, $4, $5)
-      `,
-      [debt.id, attendanceId, employeeId, date, payment],
+  UPDATE attendance_late_debts
+  SET
+    paid_minutes = paid_minutes + $1,
+    status = CASE
+      WHEN late_minutes - (paid_minutes + $1) <= 0 THEN 'PAID'
+      ELSE 'PARTIAL'
+    END,
+    updated_at = CURRENT_TIMESTAMP
+  WHERE id = $2
+  `,
+      [payment, debt.id],
     );
 
     await client.query(
@@ -353,38 +353,28 @@ async function reconcileEmployeeLateCompensation(client, userId) {
   // yang berasal dari periode sebelum cutoff.
   await client.query(
     `
-    UPDATE attendance_late_debts d
-    SET
-      paid_minutes = COALESCE((
-        SELECT SUM(p.paid_minutes)
-        FROM attendance_late_payments p
-        WHERE p.debt_id = d.id
-      ), 0)::integer,
-      remaining_minutes = GREATEST(
-        0,
-        d.late_minutes - COALESCE((
-          SELECT SUM(p.paid_minutes)
-          FROM attendance_late_payments p
-          WHERE p.debt_id = d.id
-        ), 0)
-      )::integer,
-      status = CASE
-        WHEN d.late_minutes - COALESCE((
-          SELECT SUM(p.paid_minutes)
-          FROM attendance_late_payments p
-          WHERE p.debt_id = d.id
-        ), 0) <= 0 THEN 'PAID'
-        WHEN COALESCE((
-          SELECT SUM(p.paid_minutes)
-          FROM attendance_late_payments p
-          WHERE p.debt_id = d.id
-        ), 0) > 0 THEN 'PARTIAL'
-        ELSE 'UNPAID'
-      END,
-      updated_at = CURRENT_TIMESTAMP
-    WHERE d.user_id = $1
-      AND d.debt_date < $2
-    `,
+  UPDATE attendance_late_debts d
+  SET
+    paid_minutes = totals.total_paid::integer,
+    status = CASE
+      WHEN d.late_minutes - totals.total_paid <= 0 THEN 'PAID'
+      WHEN totals.total_paid > 0 THEN 'PARTIAL'
+      ELSE 'UNPAID'
+    END,
+    updated_at = CURRENT_TIMESTAMP
+  FROM (
+    SELECT
+      debt.id,
+      COALESCE(SUM(payment.paid_minutes), 0) AS total_paid
+    FROM attendance_late_debts debt
+    LEFT JOIN attendance_late_payments payment
+      ON payment.debt_id = debt.id
+    WHERE debt.user_id = $1
+      AND debt.debt_date < $2
+    GROUP BY debt.id
+  ) totals
+  WHERE d.id = totals.id
+  `,
     [employeeId, cutoff],
   );
 
