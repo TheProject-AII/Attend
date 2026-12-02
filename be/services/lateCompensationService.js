@@ -223,22 +223,6 @@ async function payDebtFIFO(
       [payment, debt.id],
     );
 
-    await client.query(
-      `
-      UPDATE attendance_late_debts
-      SET
-        paid_minutes = paid_minutes + $1,
-        remaining_minutes = GREATEST(0, remaining_minutes - $1),
-        status = CASE
-          WHEN remaining_minutes - $1 <= 0 THEN 'PAID'
-          ELSE 'PARTIAL'
-        END,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $2
-      `,
-      [payment, debt.id],
-    );
-
     remaining -= payment;
     paidToday += payment;
   }
