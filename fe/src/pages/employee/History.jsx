@@ -686,6 +686,8 @@ export default function History() {
               <Divider />
 
               {/* REQUEST CHANGE */}
+
+              {/* REQUEST CHANGE */}
               <Box sx={{ textAlign: "center" }}>
                 {detailDialog.edit_request_status === "PENDING_SUPERVISOR" ? (
                   <Chip
@@ -694,8 +696,6 @@ export default function History() {
                     color="warning"
                     size="small"
                   />
-                ) : detailDialog.edit_request_status === "APPROVED" ? (
-                  <Chip label="Corrected" color="success" size="small" />
                 ) : (
                   <Button
                     fullWidth
@@ -712,6 +712,7 @@ export default function History() {
                   </Button>
                 )}
               </Box>
+
               <Divider />
 
               {/* ATTENDANCE PHOTOS */}
