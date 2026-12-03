@@ -65,6 +65,9 @@ export default function Approval() {
         name: item.employee_name,
         start_date: item.departure_date,
         end_date: item.return_date,
+        // Gunakan status approval Manager, bukan status keseluruhan trip.
+        // Setelah Manager approve, status trip berubah menjadi PENDING_HR.
+        status: item.approval_status || item.status,
       }));
 
       const combined = [

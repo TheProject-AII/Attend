@@ -46,9 +46,68 @@ import {
   AccountBalance,
   History,
   ReceiptLong,
+  CloudUpload,
 } from "@mui/icons-material";
 
 import api from "../../services/api";
+
+const numberInputSx = {
+  "& input[type=number]": {
+    MozAppearance: "textfield",
+  },
+  "& input[type=number]::-webkit-outer-spin-button": {
+    WebkitAppearance: "none",
+    margin: 0,
+  },
+  "& input[type=number]::-webkit-inner-spin-button": {
+    WebkitAppearance: "none",
+    margin: 0,
+  },
+};
+
+// Simpan nilai sebagai string angka berformat ribuan untuk tampilan,
+// lalu parse kembali menjadi angka murni saat dikirim ke backend.
+const formatRupiahInput = (value) => {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  if (!digits) return "";
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 }).format(
+    Number(digits),
+  );
+};
+
+const parseRupiahInput = (value) => {
+  const digits = String(value ?? "").replace(/\D/g, "");
+  return digits === "" ? NaN : Number(digits);
+};
+
+// Pertahankan posisi kursor ketika pemisah ribuan otomatis ditambahkan.
+const handleRupiahInputChange = (event, setValue) => {
+  const input = event.target;
+  const rawValue = input.value;
+  const cursorPosition = input.selectionStart ?? rawValue.length;
+  const digitsBeforeCursor = rawValue
+    .slice(0, cursorPosition)
+    .replace(/\D/g, "").length;
+  const formattedValue = formatRupiahInput(rawValue);
+
+  setValue(formattedValue);
+
+  requestAnimationFrame(() => {
+    let nextCursorPosition = 0;
+    let digitCount = 0;
+
+    while (
+      nextCursorPosition < formattedValue.length &&
+      digitCount < digitsBeforeCursor
+    ) {
+      if (/\d/.test(formattedValue[nextCursorPosition])) digitCount += 1;
+      nextCursorPosition += 1;
+    }
+
+    if (input.isConnected)
+      input.setSelectionRange(nextCursorPosition, nextCursorPosition);
+  });
+};
 
 const formatDate = (value) => {
   if (!value) return "-";
@@ -174,7 +233,7 @@ function SummaryCard({ title, value, subtitle, icon, color }) {
             sx={{
               width: 46,
               height: 46,
-              borderRadius: 2.5,
+              borderRadius: 1,
               bgcolor: `${color}.light`,
               color: `${color}.main`,
               display: "flex",
@@ -252,6 +311,20 @@ function BusinessTripDetailDialog({
   onClose,
   onApprove,
   onReject,
+  hrAccommodationName,
+  setHrAccommodationName,
+  hrTransportEstimate,
+  setHrTransportEstimate,
+  hrHotelRate,
+  setHrHotelRate,
+  hrFnbRate,
+  setHrFnbRate,
+  hrTransportProof,
+  setHrTransportProof,
+  hrHotelProof,
+  setHrHotelProof,
+  onSaveHRCosts,
+  hrCostSaving,
 }) {
   if (!trip) return null;
 
@@ -270,7 +343,7 @@ function BusinessTripDetailDialog({
         sx: {
           width: "100%",
           maxHeight: "92vh",
-          borderRadius: 2.5,
+          borderRadius: 1,
           overflow: "hidden",
           boxShadow: "0 18px 60px rgba(15, 23, 42, 0.22)",
         },
@@ -318,7 +391,7 @@ function BusinessTripDetailDialog({
                 size="small"
                 sx={{
                   height: 23,
-                  borderRadius: 0.5,
+                  borderRadius: 1,
                   fontWeight: 700,
                   fontSize: 11,
                 }}
@@ -336,7 +409,9 @@ function BusinessTripDetailDialog({
       >
         <Box
           sx={{
+            width: "100%",
             maxWidth: 1120,
+            mx: "auto",
             mt: 1,
             p: { xs: 1.5, md: 2.5 },
             bgcolor: "#fff",
@@ -440,9 +515,8 @@ function BusinessTripDetailDialog({
               gridTemplateColumns: {
                 xs: "minmax(0, 1fr)",
                 md: "repeat(2, minmax(0, 1fr))",
-                lg: "repeat(3, minmax(0, 1fr))",
               },
-              gap: { xs: 2.5, md: 2.5, lg: 2 },
+              gap: 2,
               alignItems: "start",
               mt: 1,
               "& > *": { minWidth: 0 },
@@ -554,6 +628,369 @@ function BusinessTripDetailDialog({
               </DetailSection>
             </Box>
 
+            {trip.status === "PENDING_HR" && (
+              <Box sx={{ minWidth: 0 }}>
+                <DetailSection
+                  title="Pengaturan Biaya oleh HR"
+                  icon={<ReceiptLong fontSize="small" />}
+                >
+                  <TableContainer
+                    component={Paper}
+                    variant="outlined"
+                    elevation={0}
+                    sx={{
+                      display: "block",
+                      width: "100%",
+                      maxWidth: "100%",
+                      minWidth: 0,
+                      borderRadius: 1,
+                      overflowX: "hidden",
+                      "& .MuiTable-root": {
+                        display: "table",
+                        width: "100%",
+                        minWidth: "0 !important",
+                        maxWidth: "100%",
+                        tableLayout: "fixed",
+                      },
+                    }}
+                  >
+                    <Table
+                      size="small"
+                      sx={{
+                        display: "table",
+                        width: "100% !important",
+                        minWidth: "0 !important",
+                        maxWidth: "100%",
+                        tableLayout: "fixed",
+                        boxSizing: "border-box",
+                        "& th, & td": {
+                          px: 0.75,
+                          py: 1.25,
+                          fontSize: 11,
+                          verticalAlign: "middle",
+                          boxSizing: "border-box",
+                          overflow: "visible",
+                        },
+                        "& .MuiTableCell-root:nth-of-type(1)": {
+                          width: "24%",
+                        },
+                        "& .MuiTableCell-root:nth-of-type(2)": {
+                          width: "76%",
+                        },
+                      }}
+                    >
+                      <colgroup>
+                        <col style={{ width: "22%" }} />
+                        <col style={{ width: "78%" }} />
+                      </colgroup>
+                      <TableHead>
+                        <TableRow sx={{ bgcolor: "#2D4052" }}>
+                          <TableCell sx={{ color: "#fff", fontWeight: 700 }}>
+                            Komponen
+                          </TableCell>
+                          <TableCell sx={{ color: "#fff", fontWeight: 700 }}>
+                            Pengaturan
+                          </TableCell>
+                        </TableRow>
+                      </TableHead>
+                      <TableBody>
+                        <TableRow>
+                          <TableCell sx={{ fontWeight: 600 }}>
+                            Transportasi
+                          </TableCell>
+                          <TableCell>
+                            <Stack
+                              spacing={0.5}
+                              sx={{
+                                display: "flex",
+                                width: "100%",
+                                maxWidth: "100%",
+                                minWidth: 0,
+                                overflow: "hidden",
+                              }}
+                            >
+                              <Box sx={{ minWidth: 0 }}>
+                                <Typography
+                                  component="label"
+                                  sx={{
+                                    display: "block",
+                                    mb: 0.5,
+                                    px: 0.25,
+                                    fontSize: 11,
+                                    lineHeight: 1.3,
+                                    color: "text.secondary",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  Estimasi Transportasi (Rp)
+                                </Typography>
+                                <TextField
+                                  size="small"
+                                  fullWidth
+                                  type="text"
+                                  placeholder="Masukkan nominal"
+                                  value={hrTransportEstimate}
+                                  onChange={(e) =>
+                                    handleRupiahInputChange(
+                                      e,
+                                      setHrTransportEstimate,
+                                    )
+                                  }
+                                  inputProps={{
+                                    inputMode: "numeric",
+                                    "aria-label":
+                                      "Estimasi Transportasi Rupiah",
+                                  }}
+                                  disabled={hrCostSaving}
+                                  sx={{
+                                    width: "100%",
+                                    minWidth: 0,
+                                    "& .MuiInputBase-root": {
+                                      minWidth: 0,
+                                      height: 40,
+                                    },
+                                    "& .MuiInputBase-input": {
+                                      minWidth: 0,
+                                      px: 1.25,
+                                    },
+                                  }}
+                                />
+                              </Box>
+                              <Button
+                                component="label"
+                                size="small"
+                                variant="outlined"
+                                fullWidth
+                                startIcon={<CloudUpload fontSize="small" />}
+                                disabled={hrCostSaving}
+                                sx={{
+                                  minWidth: 0,
+                                  minHeight: 34,
+                                  justifyContent: "flex-start",
+                                  overflow: "hidden",
+                                  whiteSpace: "nowrap",
+                                  textOverflow: "ellipsis",
+                                }}
+                              >
+                                {hrTransportProof
+                                  ? hrTransportProof.name
+                                  : "Upload Tiket / Bukti Transportasi"}
+                                <input
+                                  hidden
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg,.png,.webp"
+                                  onChange={(e) =>
+                                    setHrTransportProof(
+                                      e.target.files?.[0] || null,
+                                    )
+                                  }
+                                />
+                              </Button>
+                            </Stack>
+                          </TableCell>
+                        </TableRow>
+                        <TableRow>
+                          <TableCell sx={{ fontWeight: 600 }}>Hotel</TableCell>
+                          <TableCell>
+                            <Stack
+                              spacing={0.5}
+                              sx={{
+                                display: "flex",
+                                width: "100%",
+                                maxWidth: "100%",
+                                minWidth: 0,
+                                overflow: "hidden",
+                              }}
+                            >
+                              <TextField
+                                size="small"
+                                fullWidth
+                                sx={{
+                                  width: "100%",
+                                  maxWidth: "100%",
+                                  minWidth: 0,
+                                  "& .MuiInputBase-root": {
+                                    width: "100%",
+                                    minWidth: 0,
+                                  },
+                                  "& .MuiInputBase-input": {
+                                    minWidth: 0,
+                                    px: 1,
+                                  },
+                                }}
+                                label="Nama Penginapan / Hotel"
+                                InputLabelProps={{ shrink: true }}
+                                value={hrAccommodationName}
+                                onChange={(e) =>
+                                  setHrAccommodationName(e.target.value)
+                                }
+                                disabled={hrCostSaving}
+                              />
+                              <Box sx={{ minWidth: 0 }}>
+                                <Typography
+                                  component="label"
+                                  sx={{
+                                    display: "block",
+                                    mb: 0.5,
+                                    px: 0.25,
+                                    fontSize: 11,
+                                    lineHeight: 1.3,
+                                    color: "text.secondary",
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  Tarif Hotel per Malam (Rp)
+                                </Typography>
+                                <TextField
+                                  size="small"
+                                  fullWidth
+                                  type="text"
+                                  placeholder="Masukkan nominal"
+                                  value={hrHotelRate}
+                                  onChange={(e) =>
+                                    handleRupiahInputChange(e, setHrHotelRate)
+                                  }
+                                  inputProps={{
+                                    inputMode: "numeric",
+                                    "aria-label":
+                                      "Tarif Hotel per Malam Rupiah",
+                                  }}
+                                  disabled={hrCostSaving}
+                                  sx={{
+                                    width: "100%",
+                                    minWidth: 0,
+                                    "& .MuiInputBase-root": {
+                                      minWidth: 0,
+                                      height: 40,
+                                    },
+                                    "& .MuiInputBase-input": {
+                                      minWidth: 0,
+                                      px: 1.25,
+                                    },
+                                  }}
+                                />
+                              </Box>
+                              <Button
+                                component="label"
+                                size="small"
+                                variant="outlined"
+                                fullWidth
+                                startIcon={<CloudUpload fontSize="small" />}
+                                disabled={hrCostSaving}
+                                sx={{
+                                  minWidth: 0,
+                                  minHeight: 34,
+                                  justifyContent: "flex-start",
+                                  overflow: "hidden",
+                                  whiteSpace: "nowrap",
+                                  textOverflow: "ellipsis",
+                                }}
+                              >
+                                {hrHotelProof
+                                  ? hrHotelProof.name
+                                  : "Upload Bukti Hotel"}
+                                <input
+                                  hidden
+                                  type="file"
+                                  accept=".pdf,.jpg,.jpeg,.png,.webp"
+                                  onChange={(e) =>
+                                    setHrHotelProof(e.target.files?.[0] || null)
+                                  }
+                                />
+                              </Button>
+                            </Stack>
+                          </TableCell>
+                        </TableRow>
+                        <TableRow>
+                          <TableCell sx={{ fontWeight: 600 }}>
+                            Food & Beverage
+                          </TableCell>
+                          <TableCell>
+                            <Stack spacing={0.5} sx={{ minWidth: 0 }}>
+                              <Typography
+                                component="label"
+                                sx={{
+                                  display: "block",
+                                  px: 0.25,
+                                  fontSize: 11,
+                                  lineHeight: 1.3,
+                                  color: "text.secondary",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                Food & Beverage per Hari (Rp)
+                              </Typography>
+                              <TextField
+                                size="small"
+                                fullWidth
+                                type="text"
+                                placeholder="Masukkan nominal"
+                                value={hrFnbRate}
+                                onChange={(e) =>
+                                  handleRupiahInputChange(e, setHrFnbRate)
+                                }
+                                inputProps={{
+                                  inputMode: "numeric",
+                                  "aria-label":
+                                    "Food and Beverage per Hari Rupiah",
+                                }}
+                                disabled={hrCostSaving}
+                                sx={{
+                                  width: "100%",
+                                  minWidth: 0,
+                                  "& .MuiInputBase-root": {
+                                    minWidth: 0,
+                                    height: 40,
+                                  },
+                                  "& .MuiInputBase-input": {
+                                    minWidth: 0,
+                                    px: 1.25,
+                                  },
+                                }}
+                                helperText="Tidak memerlukan bukti."
+                              />
+                            </Stack>
+                          </TableCell>
+                        </TableRow>
+                      </TableBody>
+                    </Table>
+                  </TableContainer>
+
+                  <Alert
+                    severity="info"
+                    sx={{
+                      mt: 1,
+                      borderRadius: 1,
+                      py: 0,
+                      "& .MuiAlert-message": { py: 0.75 },
+                    }}
+                  >
+                    Hotel: {trip.hotel_nights || 0} malam. F&B:{" "}
+                    {trip.duration_days || 0} hari.
+                  </Alert>
+
+                  <Button
+                    fullWidth
+                    variant="contained"
+                    onClick={onSaveHRCosts}
+                    disabled={hrCostSaving}
+                    startIcon={
+                      hrCostSaving ? (
+                        <CircularProgress size={18} color="inherit" />
+                      ) : (
+                        <ReceiptLong />
+                      )
+                    }
+                    sx={{ mt: 1.25, height: 40, borderRadius: 1 }}
+                  >
+                    {hrCostSaving
+                      ? "Menyimpan Biaya..."
+                      : "Simpan Perubahan Biaya"}
+                  </Button>
+                </DetailSection>
+              </Box>
+            )}
+
             <Box sx={{ minWidth: 0 }}>
               <DetailSection
                 title="Informasi Pencairan Finance"
@@ -656,7 +1093,7 @@ function BusinessTripDetailDialog({
                         sx={{
                           p: 1.5,
                           pr: 11,
-                          borderRadius: 1.5,
+                          borderRadius: 1,
                           position: "relative",
                           minHeight: 76,
                         }}
@@ -711,7 +1148,6 @@ function BusinessTripDetailDialog({
               </DetailSection>
             </Box>
           </Box>
-
           {trip.rejection_reason && (
             <Alert severity="error" sx={{ borderRadius: 1, mt: 2.5 }}>
               Alasan penolakan: {trip.rejection_reason}
@@ -775,6 +1211,10 @@ export default function BusinessTripHR() {
   const [hrAccommodationName, setHrAccommodationName] = useState("");
   const [hrHotelRate, setHrHotelRate] = useState("");
   const [hrFnbRate, setHrFnbRate] = useState("");
+  const [hrTransportEstimate, setHrTransportEstimate] = useState("");
+  const [hrTransportProof, setHrTransportProof] = useState(null);
+  const [hrHotelProof, setHrHotelProof] = useState(null);
+  const [hrCostSaving, setHrCostSaving] = useState(false);
   const [approvalLoading, setApprovalLoading] = useState(false);
 
   const fetchData = useCallback(async () => {
@@ -897,8 +1337,18 @@ export default function BusinessTripHR() {
   ];
 
   const handleOpenDetail = (trip) => {
-    console.log("BUSINESS TRIP DETAIL:", trip);
     setSelectedTrip(trip);
+
+    setHrAccommodationName(trip.accommodation_name || "");
+    setHrTransportEstimate(
+      formatRupiahInput(Number(trip.transport_estimate ?? 0)),
+    );
+    setHrHotelRate(formatRupiahInput(Number(trip.hotel_rate ?? 0)));
+    setHrFnbRate(formatRupiahInput(Number(trip.fnb_rate ?? 0)));
+
+    setHrTransportProof(null);
+    setHrHotelProof(null);
+
     setDetailOpen(true);
   };
 
@@ -939,13 +1389,93 @@ export default function BusinessTripHR() {
     setDetailOpen(false);
     setSelectedTrip(null);
   };
+  const handleSaveHRCosts = async () => {
+    if (!selectedTrip?.id) return;
 
+    const numericValues = [
+      parseRupiahInput(hrTransportEstimate),
+      parseRupiahInput(hrHotelRate),
+      parseRupiahInput(hrFnbRate),
+    ];
+
+    if (numericValues.some((value) => !Number.isFinite(value) || value < 0)) {
+      window.alert("Semua nominal biaya harus berupa angka nol atau lebih.");
+      return;
+    }
+
+    if (parseRupiahInput(hrHotelRate) > 0 && !hrAccommodationName.trim()) {
+      window.alert("Nama penginapan wajib diisi jika tarif hotel diisi.");
+      return;
+    }
+
+    const formData = new FormData();
+
+    formData.append(
+      "transport_estimate",
+      String(parseRupiahInput(hrTransportEstimate)),
+    );
+    formData.append("hotel_rate", String(parseRupiahInput(hrHotelRate)));
+    formData.append("fnb_rate", String(parseRupiahInput(hrFnbRate)));
+    formData.append("accommodation_name", hrAccommodationName.trim());
+
+    if (hrTransportProof) {
+      formData.append("transport_proof", hrTransportProof);
+    }
+
+    if (hrHotelProof) {
+      formData.append("hotel_proof", hrHotelProof);
+    }
+
+    setHrCostSaving(true);
+
+    try {
+      await api.put(
+        `/business-trips/approvals/${selectedTrip.id}/hr-costs`,
+        formData,
+      );
+
+      // Refresh daftar dan ambil data terbaru untuk detail yang sedang terbuka.
+      await fetchData();
+
+      const refreshed = await api.get("/business-trips/hr/all");
+      const updatedTrip = (refreshed.data?.data || []).find(
+        (item) => item.id === selectedTrip.id,
+      );
+
+      if (updatedTrip) {
+        setSelectedTrip(updatedTrip);
+        setHrAccommodationName(updatedTrip.accommodation_name || "");
+        setHrTransportEstimate(
+          formatRupiahInput(Number(updatedTrip.transport_estimate ?? 0)),
+        );
+        setHrHotelRate(formatRupiahInput(Number(updatedTrip.hotel_rate ?? 0)));
+        setHrFnbRate(formatRupiahInput(Number(updatedTrip.fnb_rate ?? 0)));
+      }
+
+      setHrTransportProof(null);
+      setHrHotelProof(null);
+
+      window.alert("Perubahan biaya Business Trip berhasil disimpan.");
+    } catch (err) {
+      console.error(
+        "SAVE HR BUSINESS TRIP COST ERROR:",
+        err?.response?.data || err,
+      );
+
+      window.alert(
+        err?.response?.data?.message ||
+          "Gagal menyimpan perubahan biaya Business Trip.",
+      );
+    } finally {
+      setHrCostSaving(false);
+    }
+  };
   const openApprovalDialog = (action) => {
     setApprovalAction(action);
     setApprovalComments("");
     setHrAccommodationName(selectedTrip?.accommodation_name || "");
-    setHrHotelRate(selectedTrip?.hotel_rate ?? "");
-    setHrFnbRate(selectedTrip?.fnb_rate ?? "");
+    setHrHotelRate(formatRupiahInput(Number(selectedTrip?.hotel_rate ?? 0)));
+    setHrFnbRate(formatRupiahInput(Number(selectedTrip?.fnb_rate ?? 0)));
     setApprovalDialogOpen(true);
   };
 
@@ -957,29 +1487,6 @@ export default function BusinessTripHR() {
       return;
     }
 
-    if (approvalAction === "APPROVE") {
-      if (
-        !hrAccommodationName.trim() ||
-        hrHotelRate === "" ||
-        hrFnbRate === ""
-      ) {
-        window.alert(
-          "Lengkapi nama penginapan, tarif hotel per malam, dan uang makan per hari.",
-        );
-        return;
-      }
-      if (
-        [hrHotelRate, hrFnbRate].some(
-          (value) => !Number.isFinite(Number(value)) || Number(value) < 0,
-        )
-      ) {
-        window.alert(
-          "Tarif hotel dan uang makan harus berupa angka nol atau lebih.",
-        );
-        return;
-      }
-    }
-
     setApprovalLoading(true);
 
     try {
@@ -987,8 +1494,8 @@ export default function BusinessTripHR() {
         action: approvalAction,
         comments: approvalComments.trim(),
         accommodation_name: hrAccommodationName.trim(),
-        hotel_rate: Number(hrHotelRate),
-        fnb_rate: Number(hrFnbRate),
+        hotel_rate: parseRupiahInput(hrHotelRate),
+        fnb_rate: parseRupiahInput(hrFnbRate),
       });
 
       window.alert(
@@ -1278,7 +1785,7 @@ export default function BusinessTripHR() {
       ></Stack>
 
       {error && (
-        <Alert severity="error" sx={{ mb: 3, borderRadius: 2 }}>
+        <Alert severity="error" sx={{ mb: 3, borderRadius: 1 }}>
           {error}
         </Alert>
       )}
@@ -1623,6 +2130,20 @@ export default function BusinessTripHR() {
         onClose={handleCloseDetail}
         onApprove={() => openApprovalDialog("APPROVE")}
         onReject={() => openApprovalDialog("REJECT")}
+        hrAccommodationName={hrAccommodationName}
+        setHrAccommodationName={setHrAccommodationName}
+        hrTransportEstimate={hrTransportEstimate}
+        setHrTransportEstimate={setHrTransportEstimate}
+        hrHotelRate={hrHotelRate}
+        setHrHotelRate={setHrHotelRate}
+        hrFnbRate={hrFnbRate}
+        setHrFnbRate={setHrFnbRate}
+        hrTransportProof={hrTransportProof}
+        setHrTransportProof={setHrTransportProof}
+        hrHotelProof={hrHotelProof}
+        setHrHotelProof={setHrHotelProof}
+        onSaveHRCosts={handleSaveHRCosts}
+        hrCostSaving={hrCostSaving}
       />
 
       <Dialog
@@ -1632,6 +2153,7 @@ export default function BusinessTripHR() {
         }}
         fullWidth
         maxWidth="sm"
+        PaperProps={{ sx: { borderRadius: 1 } }}
       >
         <DialogTitle>
           {approvalAction === "APPROVE"
@@ -1644,42 +2166,12 @@ export default function BusinessTripHR() {
               ? `Setujui pengajuan ${selectedTrip?.trip_number || "Business Trip"}?`
               : `Tolak pengajuan ${selectedTrip?.trip_number || "Business Trip"}?`}
           </Typography>
-          {approvalAction === "APPROVE" ? (
-            <Stack spacing={2} sx={{ mb: 2 }}>
-              <Alert severity="info">
-                HR dapat menetapkan atau mengubah data penginapan dan uang makan
-                sebelum pengajuan diteruskan ke Director.
-              </Alert>
-              <TextField
-                fullWidth
-                label="Nama Penginapan / Hotel"
-                value={hrAccommodationName}
-                onChange={(event) => setHrAccommodationName(event.target.value)}
-                disabled={approvalLoading}
-                required
-              />
-              <TextField
-                fullWidth
-                type="number"
-                label="Harga Penginapan / Malam (Rp)"
-                value={hrHotelRate}
-                onChange={(event) => setHrHotelRate(event.target.value)}
-                inputProps={{ min: 0 }}
-                disabled={approvalLoading}
-                required
-              />
-              <TextField
-                fullWidth
-                type="number"
-                label="Uang Makan / Hari (Rp)"
-                value={hrFnbRate}
-                onChange={(event) => setHrFnbRate(event.target.value)}
-                inputProps={{ min: 0 }}
-                disabled={approvalLoading}
-                required
-              />
-            </Stack>
-          ) : null}
+          {approvalAction === "APPROVE" && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              HR dapat menetapkan atau mengubah data penginapan dan uang makan
+              sebelum pengajuan diteruskan ke Director.
+            </Alert>
+          )}
           <TextField
             fullWidth
             multiline

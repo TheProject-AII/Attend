@@ -57,6 +57,15 @@ router.get(
   auth,
   administrativeApprovalController.getAllBusinessTripsHR,
 );
+router.put(
+  "/approvals/:id/hr-costs",
+  auth,
+  uploadBusinessTrip.fields([
+    { name: "transport_proof", maxCount: 1 },
+    { name: "hotel_proof", maxCount: 1 },
+  ]),
+  administrativeApprovalController.saveHRCosts,
+);
 router.post(
   "/approvals/:id/hr-action",
   auth,
