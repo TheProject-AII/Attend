@@ -40,9 +40,6 @@ exports.getManagerApprovals = async (req, res) => {
         ON bt.id = a.business_trip_id
       WHERE a.approver_id = $1
         AND a.approval_stage = 'MANAGER'
-        AND a.status = 'PENDING'
-        AND bt.status = 'PENDING_MANAGER'
-        AND bt.current_approver_id = $1
       ORDER BY bt.submitted_at ASC, bt.id ASC
       `,
       [userId],

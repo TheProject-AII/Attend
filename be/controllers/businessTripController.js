@@ -145,7 +145,6 @@ exports.create = async (req, res) => {
       purpose,
       departure_date,
       return_date,
-      transport_estimate,
       notes,
       hr_determines_accommodation = false,
       accommodation_name,
@@ -175,19 +174,6 @@ exports.create = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "Format tanggal harus YYYY-MM-DD.",
-      });
-    }
-
-    const transportAmount = Number(transport_estimate);
-
-    if (
-      !Number.isFinite(transportAmount) ||
-      transportAmount < 0 ||
-      transportAmount > 100000000000
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Estimasi transport tidak valid.",
       });
     }
 
@@ -392,7 +378,8 @@ exports.create = async (req, res) => {
     const hotelEstimate = Number(calculation.hotel_estimate);
     const fnbEstimate = Number(calculation.fnb_estimate);
 
-    const totalEstimate = transportAmount + hotelEstimate + fnbEstimate;
+    const transportAmount = 0;
+    const totalEstimate = hotelEstimate + fnbEstimate;
 
     // -----------------------------------------------
     // SIMPAN PENGAJUAN
@@ -461,8 +448,8 @@ exports.create = async (req, res) => {
         calculation.duration_days,
         calculation.hotel_nights,
 
-        hrDeterminesAccommodation ? null : requestedHotelRate,
-        hrDeterminesAccommodation ? null : requestedFnbRate,
+        hrDeterminesAccommodation ? 0 : requestedHotelRate,
+        hrDeterminesAccommodation ? 0 : requestedFnbRate,
         hrDeterminesAccommodation ? null : accommodationName,
         hrDeterminesAccommodation,
 

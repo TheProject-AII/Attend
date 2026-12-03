@@ -1,5 +1,8 @@
 const pool = require("../config/db");
-
+const {
+  uploadToStorage,
+  deleteFromStorage,
+} = require("../services/storageService");
 const ROLE_IDS = {
   HR: 2,
   DIRECTOR: 7,
@@ -695,6 +698,270 @@ async function processAdministrativeApproval(req, res, stage) {
 // =====================================================
 exports.hrAction = async (req, res) => {
   return processAdministrativeApproval(req, res, STAGES.HR);
+};
+
+// =====================================================
+// HR SAVE COSTS + UPLOAD PROOFS
+// =====================================================
+exports.saveHRCosts = async (req, res) => {
+  const client = await pool.connect();
+  const uploadedKeys = [];
+  let committed = false;
+
+  try {
+    const userId = Number(req.user.id);
+    const tripId = Number(req.params.id);
+
+    if (!Number.isInteger(tripId) || tripId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "ID Business Trip tidak valid.",
+      });
+    }
+
+    await client.query("BEGIN");
+
+    const authorizedUser = await getAuthorizedUser(client, userId, ROLE_IDS.HR);
+
+    if (!authorizedUser) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({
+        success: false,
+        message: "Akses hanya untuk HR.",
+      });
+    }
+
+    const tripResult = await client.query(
+      `SELECT *
+       FROM business_trips
+       WHERE id = $1
+       FOR UPDATE`,
+      [tripId],
+    );
+
+    if (!tripResult.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({
+        success: false,
+        message: "Business Trip tidak ditemukan.",
+      });
+    }
+
+    const trip = tripResult.rows[0];
+
+    if (
+      trip.status !== "PENDING_HR" ||
+      Number(trip.current_approver_id) !== userId
+    ) {
+      await client.query("ROLLBACK");
+      return res.status(403).json({
+        success: false,
+        message: "Business Trip bukan wewenang HR ini.",
+      });
+    }
+
+    const approvalResult = await client.query(
+      `SELECT id
+       FROM business_trip_approvals
+       WHERE business_trip_id = $1
+         AND approver_id = $2
+         AND approval_stage = 'HR'
+         AND status = 'PENDING'
+       FOR UPDATE`,
+      [tripId, userId],
+    );
+
+    if (!approvalResult.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(409).json({
+        success: false,
+        message: "Approval HR tidak ditemukan atau sudah diproses.",
+      });
+    }
+
+    const transportEstimate = Number(
+      req.body.transport_estimate ?? trip.transport_estimate ?? 0,
+    );
+
+    const hotelRate = Number(req.body.hotel_rate ?? trip.hotel_rate ?? 0);
+
+    const fnbRate = Number(req.body.fnb_rate ?? trip.fnb_rate ?? 0);
+
+    const accommodationName = String(
+      req.body.accommodation_name ?? trip.accommodation_name ?? "",
+    ).trim();
+
+    if (
+      !Number.isFinite(transportEstimate) ||
+      transportEstimate < 0 ||
+      !Number.isFinite(hotelRate) ||
+      hotelRate < 0 ||
+      !Number.isFinite(fnbRate) ||
+      fnbRate < 0
+    ) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        success: false,
+        message: "Nominal biaya tidak valid.",
+      });
+    }
+
+    if (hotelRate > 0 && !accommodationName) {
+      await client.query("ROLLBACK");
+      return res.status(400).json({
+        success: false,
+        message: "Nama penginapan wajib diisi.",
+      });
+    }
+
+    const durationDays = Number(trip.duration_days || 0);
+    const hotelNights = Number(
+      trip.hotel_nights ?? Math.max(durationDays - 1, 0),
+    );
+
+    const hotelEstimate = hotelNights * hotelRate;
+    const fnbEstimate = durationDays * fnbRate;
+
+    const totalEstimate = transportEstimate + hotelEstimate + fnbEstimate;
+
+    // Bukti transportasi opsional karena bisa menggunakan mobil kantor.
+    const transportFile = req.files?.transport_proof?.[0] || null;
+
+    // Bukti hotel wajib jika terdapat biaya hotel.
+    const hotelFile = req.files?.hotel_proof?.[0] || null;
+
+    // Cek bukti hotel yang sudah pernah diunggah.
+    const existingHotelProof = await client.query(
+      `SELECT id
+   FROM business_trip_attachments
+   WHERE business_trip_id = $1
+     AND attachment_type = 'HOTEL_RECEIPT'
+   LIMIT 1`,
+      [tripId],
+    );
+
+    const hasHotelProof = existingHotelProof.rowCount > 0 || Boolean(hotelFile);
+
+    if (hotelEstimate > 0 && !hasHotelProof) {
+      await client.query("ROLLBACK");
+
+      return res.status(400).json({
+        success: false,
+        message: "Bukti hotel wajib diunggah jika terdapat biaya hotel.",
+      });
+    }
+
+    // Simpan file transportasi.
+    const filesToSave = [
+      {
+        file: transportFile,
+        type: "TRANSPORT_TICKET",
+        description: "Bukti biaya transportasi dari HR",
+      },
+      {
+        file: hotelFile,
+        type: "HOTEL_RECEIPT",
+        description: "Bukti biaya hotel dari HR",
+      },
+    ];
+
+    for (const item of filesToSave) {
+      if (!item.file) continue;
+
+      const storageKey = await uploadToStorage(item.file, "business_trips");
+
+      uploadedKeys.push(storageKey);
+
+      await client.query(
+        `INSERT INTO business_trip_attachments (
+          business_trip_id,
+          settlement_id,
+          attachment_type,
+          original_filename,
+          stored_filename,
+          file_path,
+          mime_type,
+          file_size,
+          description,
+          uploaded_by
+        )
+        VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        [
+          tripId,
+          item.type,
+          item.file.originalname,
+          storageKey.split("/").pop(),
+          storageKey,
+          item.file.mimetype,
+          item.file.size,
+          item.description,
+          userId,
+        ],
+      );
+    }
+
+    await client.query(
+      `UPDATE business_trips
+       SET
+         transport_estimate = $1,
+         accommodation_name = $2,
+         hotel_rate = $3,
+         fnb_rate = $4,
+         hotel_estimate = $5,
+         fnb_estimate = $6,
+         total_estimate = $7,
+         updated_at = NOW()
+       WHERE id = $8`,
+      [
+        transportEstimate,
+        accommodationName || null,
+        hotelRate,
+        fnbRate,
+        hotelEstimate,
+        fnbEstimate,
+        totalEstimate,
+        tripId,
+      ],
+    );
+
+    await client.query("COMMIT");
+    committed = true;
+
+    return res.json({
+      success: true,
+      message: "Biaya Business Trip berhasil disimpan.",
+      data: {
+        transport_estimate: transportEstimate,
+        accommodation_name: accommodationName,
+        hotel_rate: hotelRate,
+        hotel_estimate: hotelEstimate,
+        fnb_rate: fnbRate,
+        fnb_estimate: fnbEstimate,
+        total_estimate: totalEstimate,
+      },
+    });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+
+    if (!committed) {
+      await Promise.all(
+        uploadedKeys.map((key) =>
+          deleteFromStorage(key).catch((storageError) =>
+            console.error("Gagal membersihkan file:", storageError),
+          ),
+        ),
+      );
+    }
+
+    console.error("SAVE HR BUSINESS TRIP COSTS ERROR:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal menyimpan biaya Business Trip.",
+    });
+  } finally {
+    client.release();
+  }
 };
 
 // =====================================================

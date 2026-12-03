@@ -82,6 +82,21 @@ export default function BusinessTripApprovalDetail() {
     }).format(Number(value));
   };
 
+  // Nilai 0 berarti komponen biaya akan ditentukan oleh HRD.
+  const formatBudgetValue = (value) => {
+    if (value === null || value === undefined || value === "") {
+      return "-";
+    }
+
+    const amount = Number(value);
+
+    if (Number.isFinite(amount) && amount === 0) {
+      return "Set by HRD";
+    }
+
+    return formatCurrency(value);
+  };
+
   const showMessage = (severity, message) => {
     setSnackbar({
       open: true,
@@ -273,21 +288,21 @@ export default function BusinessTripApprovalDetail() {
 
             <InfoItem
               label="Transportation"
-              value={formatCurrency(detail.transport_estimate)}
+              value={formatBudgetValue(detail.transport_estimate)}
             />
 
             <Divider sx={{ my: 2 }} />
 
             <InfoItem
               label="Hotel"
-              value={formatCurrency(detail.hotel_estimate)}
+              value={formatBudgetValue(detail.hotel_estimate)}
             />
 
             <Divider sx={{ my: 2 }} />
 
             <InfoItem
               label="Food & Beverage"
-              value={formatCurrency(detail.fnb_estimate)}
+              value={formatBudgetValue(detail.fnb_estimate)}
             />
 
             <Divider sx={{ my: 2 }} />
