@@ -276,23 +276,6 @@ export default function LeaveDialog({
             </Box>
 
             <Box sx={{ mt: 2 }}>
-              <Typography sx={labelStyle}>
-                Estimated Transportation Cost (Rp)
-              </Typography>
-              <TextField
-                fullWidth
-                type="number"
-                inputProps={{ min: 0 }}
-                placeholder="Contoh: 500000"
-                value={businessTrip?.transportEstimate ?? ""}
-                onChange={(e) =>
-                  updateBusinessTrip("transportEstimate", e.target.value)
-                }
-                sx={inputStyle}
-              />
-            </Box>
-
-            <Box sx={{ mt: 2 }}>
               <FormControlLabel
                 control={
                   <Checkbox
@@ -634,7 +617,6 @@ export default function LeaveDialog({
                 !tripDeparture ||
                 !tripReturn ||
                 tripReturn < tripDeparture ||
-                businessTrip?.transportEstimate === "" ||
                 (!businessTrip?.hrDeterminesAccommodation &&
                   (!businessTrip?.accommodationName?.trim() ||
                     businessTrip?.hotelRate === "" ||

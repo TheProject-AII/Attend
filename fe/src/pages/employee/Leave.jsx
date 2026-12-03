@@ -382,7 +382,6 @@ export default function Leave() {
         !businessTrip.departureDate ||
         !businessTrip.returnDate ||
         !reason.trim() ||
-        businessTrip.transportEstimate === "" ||
         (!businessTrip.hrDeterminesAccommodation &&
           (!businessTrip.accommodationName.trim() ||
             businessTrip.hotelRate === "" ||
@@ -391,7 +390,7 @@ export default function Leave() {
         Swal.fire({
           icon: "warning",
           title: "Data belum lengkap",
-          text: "Lengkapi tujuan, tanggal perjalanan, estimasi transportasi, dan keperluan perjalanan.",
+          text: "Lengkapi tujuan, tanggal perjalanan, dan keperluan perjalanan.",
         });
         return;
       }
@@ -424,7 +423,6 @@ export default function Leave() {
           purpose: reason.trim(),
           departure_date: businessTrip.departureDate,
           return_date: businessTrip.returnDate,
-          transport_estimate: Number(businessTrip.transportEstimate),
           hr_determines_accommodation: Boolean(
             businessTrip.hrDeterminesAccommodation,
           ),
