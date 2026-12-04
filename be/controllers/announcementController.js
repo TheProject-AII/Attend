@@ -275,3 +275,155 @@ exports.updateAnnouncementStatus = async (req, res) => {
     });
   }
 };
+
+// =====================================
+// UPDATE ANNOUNCEMENT
+// =====================================
+exports.updateAnnouncement = async (req, res) => {
+  let uploadedKey = null;
+
+  try {
+    const { id } = req.params;
+    const { title, description, url, is_active, start_date, end_date } =
+      req.body;
+
+    if (!title?.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Judul pengumuman wajib diisi",
+      });
+    }
+
+    const existing = await pool.query(
+      "SELECT * FROM announcements WHERE id = $1",
+      [id],
+    );
+
+    if (!existing.rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Pengumuman tidak ditemukan",
+      });
+    }
+
+    const oldAnnouncement = existing.rows[0];
+    let imageUrl = oldAnnouncement.image_url;
+
+    if (req.file) {
+      uploadedKey = await uploadToStorage(req.file, "announcements");
+      imageUrl = uploadedKey;
+    }
+
+    const result = await pool.query(
+      `
+        UPDATE announcements
+        SET
+          title = $1,
+          description = $2,
+          image_url = $3,
+          url = $4,
+          is_active = $5,
+          start_date = $6,
+          end_date = $7,
+          updated_at = NOW()
+        WHERE id = $8
+        RETURNING *
+      `,
+      [
+        title.trim(),
+        description || null,
+        imageUrl,
+        url || null,
+        is_active === "false" ? false : true,
+        start_date || null,
+        end_date || null,
+        id,
+      ],
+    );
+
+    // Hapus gambar lama hanya setelah update database berhasil.
+    if (
+      uploadedKey &&
+      oldAnnouncement.image_url &&
+      oldAnnouncement.image_url.startsWith("announcements/")
+    ) {
+      try {
+        await deleteFromStorage(oldAnnouncement.image_url);
+      } catch (error) {
+        console.error("DELETE OLD ANNOUNCEMENT IMAGE ERROR:", error);
+      }
+    }
+
+    const announcement = await mapAnnouncementImage(result.rows[0]);
+
+    return res.status(200).json({
+      success: true,
+      message: "Pengumuman berhasil diperbarui",
+      data: announcement,
+    });
+  } catch (err) {
+    console.error("UPDATE ANNOUNCEMENT ERROR:", err);
+
+    // Jika update gagal, bersihkan gambar baru yang sudah ter-upload.
+    if (uploadedKey) {
+      try {
+        await deleteFromStorage(uploadedKey);
+      } catch (deleteError) {
+        console.error("CLEANUP NEW ANNOUNCEMENT IMAGE ERROR:", deleteError);
+      }
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal memperbarui pengumuman",
+    });
+  }
+};
+
+// =====================================
+// DELETE ANNOUNCEMENT
+// =====================================
+exports.deleteAnnouncement = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const result = await pool.query(
+      `
+        DELETE FROM announcements
+        WHERE id = $1
+        RETURNING *
+      `,
+      [id],
+    );
+
+    if (!result.rows.length) {
+      return res.status(404).json({
+        success: false,
+        message: "Pengumuman tidak ditemukan",
+      });
+    }
+
+    const imageKey = result.rows[0].image_url;
+
+    // Hapus object storage setelah record berhasil dihapus.
+    if (imageKey?.startsWith("announcements/")) {
+      try {
+        await deleteFromStorage(imageKey);
+      } catch (error) {
+        console.error("DELETE ANNOUNCEMENT IMAGE ERROR:", error);
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Pengumuman berhasil dihapus",
+    });
+  } catch (err) {
+    console.error("DELETE ANNOUNCEMENT ERROR:", err);
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal menghapus pengumuman",
+    });
+  }
+};

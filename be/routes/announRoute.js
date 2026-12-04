@@ -1,58 +1,54 @@
-
-
 const express = require("express");
-
 const router = express.Router();
 
-const announcementController =
-    require("../controllers/announcementController");
+const announcementController = require("../controllers/announcementController");
+const authMiddleware = require("../middleware/authMiddleware");
+const adminMiddleware = require("../middleware/adminMiddleware");
+const { uploadAnnouncement } = require("../middleware/uploadMiddleware");
 
-const authMiddleware =
-    require("../middleware/authMiddleware");
-
-const adminMiddleware =
-    require("../middleware/adminMiddleware");
-
-const {
-    uploadAnnouncement,
-} = require("../middleware/uploadMiddleware");
-// =====================================
 // EMPLOYEE
-// =====================================
-
 router.get(
-    "/active",
-    authMiddleware,
-    announcementController.getActiveAnnouncements
+  "/active",
+  authMiddleware,
+  announcementController.getActiveAnnouncements,
 );
 
-
-// =====================================
 // HR / ADMIN
-// =====================================
-
 router.get(
-    "/",
-    authMiddleware,
-    adminMiddleware,
-    announcementController.getAllAnnouncements
+  "/",
+  authMiddleware,
+  adminMiddleware,
+  announcementController.getAllAnnouncements,
 );
-
 
 router.post(
-    "/",
-    authMiddleware,
-    adminMiddleware,
-    uploadAnnouncement,
-    announcementController.createAnnouncement
+  "/",
+  authMiddleware,
+  adminMiddleware,
+  uploadAnnouncement,
+  announcementController.createAnnouncement,
+);
+
+router.put(
+  "/:id",
+  authMiddleware,
+  adminMiddleware,
+  uploadAnnouncement,
+  announcementController.updateAnnouncement,
+);
+
+router.delete(
+  "/:id",
+  authMiddleware,
+  adminMiddleware,
+  announcementController.deleteAnnouncement,
 );
 
 router.patch(
-    "/:id/status",
-    authMiddleware,
-    adminMiddleware,
-    announcementController.updateAnnouncementStatus
+  "/:id/status",
+  authMiddleware,
+  adminMiddleware,
+  announcementController.updateAnnouncementStatus,
 );
-
 
 module.exports = router;

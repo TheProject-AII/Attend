@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   Box,
   Button,
@@ -21,31 +22,77 @@ import {
   TableHead,
   TableRow,
   Paper,
+  TablePagination,
+  IconButton,
+  Tooltip,
+  InputAdornment,
+  CircularProgress,
 } from "@mui/material";
 
 import AddIcon from "@mui/icons-material/Add";
-import { useEffect, useState } from "react";
+import EditIcon from "@mui/icons-material/Edit";
+import DeleteIcon from "@mui/icons-material/Delete";
+import SearchIcon from "@mui/icons-material/Search";
+import RefreshIcon from "@mui/icons-material/Refresh";
 
 import announcementService from "../../services/announcementService";
+
+const initialForm = {
+  title: "",
+  description: "",
+  url: "",
+  is_active: true,
+  start_date: "",
+  end_date: "",
+};
 
 export default function Announcements() {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(null);
 
   const [open, setOpen] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [editId, setEditId] = useState(null);
 
-  const [form, setForm] = useState({
-    title: "",
-    description: "",
-    url: "",
-    is_active: true,
-    start_date: "",
-    end_date: "",
-  });
-
+  const [form, setForm] = useState(initialForm);
   const [imageFile, setImageFile] = useState(null);
   const [preview, setPreview] = useState("");
+
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const result = await announcementService.getAll();
+      setData(result.data || []);
+    } catch (err) {
+      console.error("GET ANNOUNCEMENTS ERROR:", err);
+      alert(err.response?.data?.message || "Gagal mengambil data pengumuman.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const formatDate = (date) => {
+    if (!date) return "-";
+    const clean = String(date).substring(0, 10);
+    const [year, month, day] = clean.split("-");
+    return `${day}/${month}/${year}`;
+  };
+
+  const getImageUrl = (url) => {
+    if (!url) return "";
+    if (/^https?:\/\//i.test(url)) return url;
+
+    return `${window.location.origin}${url.startsWith("/") ? "" : "/"}${url}`;
+  };
 
   const handleChange = (e) => {
     const { name, value, checked, type } = e.target;
@@ -57,43 +104,62 @@ export default function Announcements() {
   };
 
   const resetForm = () => {
-    setForm({
-      title: "",
-      description: "",
-      url: "",
-      is_active: true,
-      start_date: "",
-      end_date: "",
-    });
+    if (preview.startsWith("blob:")) {
+      URL.revokeObjectURL(preview);
+    }
 
+    setForm(initialForm);
     setImageFile(null);
     setPreview("");
+    setEditId(null);
   };
 
-  const handleOpen = () => {
+  const handleOpenAdd = () => {
     resetForm();
+    setOpen(true);
+  };
+
+  const handleOpenEdit = (item) => {
+    resetForm();
+
+    setEditId(item.id);
+    setForm({
+      title: item.title || "",
+      description: item.description || "",
+      url: item.url || "",
+      is_active: Boolean(item.is_active),
+      start_date: item.start_date
+        ? String(item.start_date).substring(0, 10)
+        : "",
+      end_date: item.end_date ? String(item.end_date).substring(0, 10) : "",
+    });
+
+    setPreview(getImageUrl(item.image_url));
     setOpen(true);
   };
 
   const handleClose = () => {
     if (saving) return;
-
     setOpen(false);
     resetForm();
   };
 
   const handleImageChange = (e) => {
     const file = e.target.files?.[0];
-
     if (!file) return;
 
-    setImageFile(file);
+    if (!file.type.startsWith("image/")) {
+      alert("File harus berupa gambar.");
+      return;
+    }
 
-    if (preview) {
+    if (preview.startsWith("blob:")) {
       URL.revokeObjectURL(preview);
     }
 
+    setImageFile(file);
     setPreview(URL.createObjectURL(file));
+    e.target.value = "";
   };
 
   const handleSubmit = async () => {
@@ -108,33 +174,58 @@ export default function Announcements() {
       const formData = new FormData();
 
       formData.append("title", form.title.trim());
-
       formData.append("description", form.description || "");
-
       formData.append("url", form.url || "");
-
-      formData.append("is_active", form.is_active);
-
+      formData.append("is_active", String(form.is_active));
       formData.append("start_date", form.start_date || "");
-
       formData.append("end_date", form.end_date || "");
 
       if (imageFile) {
         formData.append("image", imageFile);
       }
 
-      await announcementService.create(formData);
+      if (editId) {
+        await announcementService.update(editId, formData);
+      } else {
+        await announcementService.create(formData);
+      }
 
       setOpen(false);
       resetForm();
-
       await loadData();
-    } catch (err) {
-      console.error("CREATE ANNOUNCEMENT ERROR:", err);
 
-      alert(err.response?.data?.message || "Failed to create announcement.");
+      alert(
+        editId
+          ? "Announcement berhasil diperbarui."
+          : "Announcement berhasil dibuat.",
+      );
+    } catch (err) {
+      console.error("SAVE ANNOUNCEMENT ERROR:", err);
+      alert(err.response?.data?.message || "Gagal menyimpan announcement.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleDelete = async (item) => {
+    const confirmed = window.confirm(
+      `Yakin ingin menghapus announcement "${item.title}"?\n\nData dan gambar pengumuman akan dihapus.`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeleting(item.id);
+
+      await announcementService.delete(item.id);
+
+      await loadData();
+      alert("Announcement berhasil dihapus.");
+    } catch (err) {
+      console.error("DELETE ANNOUNCEMENT ERROR:", err);
+      alert(err.response?.data?.message || "Gagal menghapus announcement.");
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -144,241 +235,251 @@ export default function Announcements() {
 
       await loadData();
     } catch (err) {
-      console.error("UPDATE STATUS ERROR:", err.response?.data || err);
+      console.error("UPDATE STATUS ERROR:", err);
+      alert("Gagal memperbarui status.");
     }
   };
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
+  const filteredData = data.filter((item) => {
+    const keyword = search.toLowerCase();
 
-      const result = await announcementService.getAll();
+    return (
+      (item.title || "").toLowerCase().includes(keyword) ||
+      (item.description || "").toLowerCase().includes(keyword) ||
+      (item.url || "").toLowerCase().includes(keyword)
+    );
+  });
 
-      setData(result.data || []);
-    } catch (err) {
-      console.error("GET ANNOUNCEMENTS ERROR:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const formatDate = (date) => {
-    if (!date) return "-";
-
-    // Use the YYYY-MM-DD portion only.
-    const cleanDate = date.substring(0, 10);
-
-    const [year, month, day] = cleanDate.split("-");
-
-    return `${day}/${month}/${year}`;
-  };
+  const paginatedData = filteredData.slice(
+    page * rowsPerPage,
+    page * rowsPerPage + rowsPerPage,
+  );
 
   return (
     <Box>
-      {/* HEADER */}
-
-      <Stack
-        direction={{
-          xs: "column",
-          sm: "row",
-        }}
-        justifyContent="space-between"
-        alignItems={{
-          xs: "stretch",
-          sm: "center",
-        }}
-        spacing={2}
-        sx={{ mb: 3 }}
-      >
-        <Button
-          variant="contained"
-          startIcon={<AddIcon />}
-          onClick={handleOpen}
-        >
-          Add Announcement
-        </Button>
-      </Stack>
-
-      {/* CONTENT */}
-
-      {loading ? (
-        <Card>
-          <CardContent>
-            <Typography color="text.secondary">
-              Loading announcements...
-            </Typography>
-          </CardContent>
-        </Card>
-      ) : data.length === 0 ? (
-        <Card>
-          <CardContent>
-            <Box
-              sx={{
-                py: 6,
-                textAlign: "center",
+      <Card>
+        <CardContent>
+          <Stack
+            direction={{ xs: "column", sm: "row" }}
+            justifyContent="space-between"
+            spacing={2}
+            sx={{ mb: 2 }}
+          >
+            <TextField
+              size="small"
+              placeholder="Search announcement..."
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
               }}
-            >
-              <Typography fontWeight={600}>No announcements yet</Typography>
-
-              <Typography
-                variant="body2"
-                color="text.secondary"
-                sx={{ mt: 0.5 }}
-              >
-                Add an announcement to display it in the employee app.
-              </Typography>
-            </Box>
-          </CardContent>
-        </Card>
-      ) : (
-        <Stack spacing={2}>
-          {data.map((item) => (
-            <Card
-              key={item.id}
-              sx={{
-                mb: 2,
-                borderRadius: 3,
-                boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
+              sx={{ width: { xs: "100%", sm: 320 } }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon />
+                  </InputAdornment>
+                ),
               }}
-            >
-              <CardContent
-                sx={{
-                  display: "flex",
-                  gap: 2,
-                  alignItems: "center",
-                  p: 2,
-                  "&:last-child": {
-                    pb: 2,
-                  },
-                }}
-              >
-                {/* THUMBNAIL */}
-                {item.image_url && (
-                  <Box
-                    component="img"
-                    src={
-                      /^https?:\/\//i.test(item.image_url)
-                        ? item.image_url
-                        : `${window.location.origin}${item.image_url.startsWith("/") ? "" : "/"}${item.image_url}`
-                    }
-                    alt={item.title}
-                    sx={{
-                      width: 120,
-                      height: 100,
-                      objectFit: "cover",
-                      borderRadius: 2,
-                      flexShrink: 0,
-                    }}
-                  />
-                )}
+            />
 
-                {/* CONTENT */}
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Stack
-                    direction="row"
-                    spacing={1}
-                    alignItems="center"
-                    justifyContent="space-between"
-                    sx={{ mb: 0.5 }}
-                  >
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <Typography
-                        variant="h6"
-                        sx={{
-                          fontWeight: 600,
-                          fontSize: "16px",
-                        }}
-                      >
-                        {item.title}
+            <Button
+              variant="outlined"
+              startIcon={<RefreshIcon />}
+              onClick={loadData}
+              disabled={loading}
+            >
+              Refresh
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<AddIcon />}
+              onClick={handleOpenAdd}
+            >
+              Add Announcement
+            </Button>
+          </Stack>
+
+          <TableContainer component={Paper} variant="outlined">
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>No.</TableCell>
+                  <TableCell>Banner</TableCell>
+                  <TableCell>Announcement</TableCell>
+                  <TableCell>Period</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell align="center">Action</TableCell>
+                </TableRow>
+              </TableHead>
+
+              <TableBody>
+                {loading ? (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center" sx={{ py: 5 }}>
+                      <CircularProgress size={28} />
+                      <Typography variant="body2" sx={{ mt: 1 }}>
+                        Loading announcements...
                       </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : paginatedData.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} align="center" sx={{ py: 5 }}>
+                      <Typography color="text.secondary">
+                        No announcements found.
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  paginatedData.map((item, index) => (
+                    <TableRow key={item.id} hover>
+                      <TableCell>{page * rowsPerPage + index + 1}</TableCell>
 
-                      <Chip
-                        label={item.is_active ? "Active" : "Inactive"}
-                        size="small"
-                        color={item.is_active ? "success" : "default"}
-                      />
-                    </Stack>
+                      <TableCell>
+                        {item.image_url ? (
+                          <Box
+                            component="img"
+                            src={getImageUrl(item.image_url)}
+                            alt={item.title}
+                            sx={{
+                              width: 75,
+                              height: 55,
+                              objectFit: "cover",
+                              borderRadius: 1,
+                            }}
+                          />
+                        ) : (
+                          <Typography variant="caption" color="text.secondary">
+                            No image
+                          </Typography>
+                        )}
+                      </TableCell>
 
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      color={item.is_active ? "error" : "success"}
-                      onClick={() => handleToggleStatus(item)}
-                      sx={{
-                        textTransform: "none",
-                        fontWeight: 600,
-                      }}
-                    >
-                      {item.is_active ? "Deactivate" : "Activate"}
-                    </Button>
-                  </Stack>
+                      <TableCell sx={{ minWidth: 220, maxWidth: 350 }}>
+                        <Typography fontWeight={600}>{item.title}</Typography>
 
-                  {item.description && (
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        mb: 0.5,
-                        color: "text.secondary",
-                      }}
-                    >
-                      {item.description}
-                    </Typography>
-                  )}
+                        <Typography
+                          variant="body2"
+                          color="text.secondary"
+                          sx={{
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            display: "-webkit-box",
+                            WebkitLineClamp: 2,
+                            WebkitBoxOrient: "vertical",
+                          }}
+                        >
+                          {item.description || "-"}
+                        </Typography>
 
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      fontSize: "13px",
-                      mb: 0.5,
-                    }}
-                  >
-                    Period: {formatDate(item.start_date)} -{" "}
-                    {formatDate(item.end_date)}
-                  </Typography>
+                        {item.url && (
+                          <Typography
+                            variant="caption"
+                            color="primary"
+                            sx={{
+                              display: "block",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {item.url}
+                          </Typography>
+                        )}
+                      </TableCell>
 
-                  {item.url && (
-                    <Typography
-                      variant="body2"
-                      sx={{
-                        fontSize: "13px",
-                      }}
-                    >
-                      URL:{" "}
-                      <Box
-                        component="a"
-                        href={item.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        sx={{
-                          color: "primary.main",
-                          textDecoration: "none",
-                          "&:hover": {
-                            textDecoration: "underline",
-                          },
-                        }}
-                      >
-                        {item.url}
-                      </Box>
-                    </Typography>
-                  )}
-                </Box>
-              </CardContent>
-            </Card>
-          ))}
-        </Stack>
-      )}
+                      <TableCell sx={{ minWidth: 150 }}>
+                        <Typography variant="body2">
+                          {formatDate(item.start_date)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary">
+                          sampai {formatDate(item.end_date)}
+                        </Typography>
+                      </TableCell>
 
-      {/* ADD ANNOUNCEMENT DIALOG */}
+                      <TableCell>
+                        <Stack spacing={1} alignItems="flex-start">
+                          <Chip
+                            label={item.is_active ? "Active" : "Inactive"}
+                            size="small"
+                            color={item.is_active ? "success" : "default"}
+                          />
+
+                          <Button
+                            size="small"
+                            color={item.is_active ? "error" : "success"}
+                            onClick={() => handleToggleStatus(item)}
+                            sx={{ textTransform: "none" }}
+                          >
+                            {item.is_active ? "Deactivate" : "Activate"}
+                          </Button>
+                        </Stack>
+                      </TableCell>
+
+                      <TableCell align="center">
+                        <Stack
+                          direction="row"
+                          justifyContent="center"
+                          spacing={0.5}
+                        >
+                          <Tooltip title="Edit">
+                            <IconButton
+                              color="primary"
+                              size="small"
+                              onClick={() => handleOpenEdit(item)}
+                            >
+                              <EditIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+
+                          <Tooltip title="Delete">
+                            <span>
+                              <IconButton
+                                color="error"
+                                size="small"
+                                disabled={deleting === item.id}
+                                onClick={() => handleDelete(item)}
+                              >
+                                {deleting === item.id ? (
+                                  <CircularProgress size={18} />
+                                ) : (
+                                  <DeleteIcon fontSize="small" />
+                                )}
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        </Stack>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+
+          <TablePagination
+            component="div"
+            count={filteredData.length}
+            page={page}
+            onPageChange={(e, newPage) => setPage(newPage)}
+            rowsPerPage={rowsPerPage}
+            onRowsPerPageChange={(e) => {
+              setRowsPerPage(parseInt(e.target.value, 10));
+              setPage(0);
+            }}
+            rowsPerPageOptions={[5, 10, 25, 50]}
+          />
+        </CardContent>
+      </Card>
 
       <Dialog open={open} onClose={handleClose} fullWidth maxWidth="md">
-        <DialogTitle>Add Announcement</DialogTitle>
+        <DialogTitle>
+          {editId ? "Edit Announcement" : "Add Announcement"}
+        </DialogTitle>
 
         <DialogContent dividers>
-          <Grid container spacing={2}>
+          <Grid container spacing={2} sx={{ pt: 1 }}>
             <Grid size={{ xs: 12 }}>
               <TextField
                 fullWidth
@@ -431,7 +532,7 @@ export default function Announcements() {
                 <Box
                   component="img"
                   src={preview}
-                  alt="Preview banner"
+                  alt="Announcement preview"
                   sx={{
                     mt: 2,
                     width: "100%",
@@ -440,6 +541,17 @@ export default function Announcements() {
                     borderRadius: 2,
                   }}
                 />
+              )}
+
+              {editId && preview && !imageFile && (
+                <Typography
+                  variant="caption"
+                  color="text.secondary"
+                  display="block"
+                  sx={{ mt: 1 }}
+                >
+                  Existing banner. Choose another image to replace it.
+                </Typography>
               )}
             </Grid>
 
@@ -451,16 +563,10 @@ export default function Announcements() {
                 value={form.url}
                 onChange={handleChange}
                 placeholder="https://..."
-                helperText="Optional. For example, a news article, company website, Google Drive, or another information page."
               />
             </Grid>
 
-            <Grid
-              size={{
-                xs: 12,
-                md: 6,
-              }}
-            >
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 fullWidth
                 type="date"
@@ -469,19 +575,12 @@ export default function Announcements() {
                 value={form.start_date}
                 onChange={handleChange}
                 slotProps={{
-                  inputLabel: {
-                    shrink: true,
-                  },
+                  inputLabel: { shrink: true },
                 }}
               />
             </Grid>
 
-            <Grid
-              size={{
-                xs: 12,
-                md: 6,
-              }}
-            >
+            <Grid size={{ xs: 12, md: 6 }}>
               <TextField
                 fullWidth
                 type="date"
@@ -490,20 +589,12 @@ export default function Announcements() {
                 value={form.end_date}
                 onChange={handleChange}
                 slotProps={{
-                  inputLabel: {
-                    shrink: true,
-                  },
+                  inputLabel: { shrink: true },
                 }}
               />
             </Grid>
 
-            <Grid
-              size={{ xs: 12 }}
-              sx={{
-                display: "flex",
-                alignItems: "center",
-              }}
-            >
+            <Grid size={{ xs: 12 }}>
               <FormControlLabel
                 control={
                   <Switch
@@ -528,7 +619,11 @@ export default function Announcements() {
           </Button>
 
           <Button variant="contained" onClick={handleSubmit} disabled={saving}>
-            {saving ? "Saving..." : "Save Announcement"}
+            {saving
+              ? "Saving..."
+              : editId
+                ? "Update Announcement"
+                : "Save Announcement"}
           </Button>
         </DialogActions>
       </Dialog>
