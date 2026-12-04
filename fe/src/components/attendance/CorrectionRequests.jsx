@@ -56,21 +56,13 @@ const formatDate = (value) => {
 const formatTime = (value) => {
   if (!value) return "00:00";
 
-  // Handle time-only values such as 08:30:00
-  if (typeof value === "string" && /^\d{2}:\d{2}/.test(value)) {
-    return value.substring(0, 5);
+  const time = String(value).match(/(?:T|\s)(\d{2}):(\d{2})/);
+
+  if (time) {
+    return `${time[1]}:${time[2]}`;
   }
 
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "00:00";
-
-  return date.toLocaleTimeString("id-ID", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "Asia/Jakarta",
-  });
+  return String(value).substring(0, 5);
 };
 
 const statusConfig = {
