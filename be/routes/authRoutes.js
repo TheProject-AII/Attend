@@ -86,7 +86,12 @@ router.get(
   authMiddleware,
   authController.getFaceEnrollmentStatus,
 );
-
+router.put(
+  "/employees/:nip/job-descriptions/:id",
+  authMiddleware,
+  adminMiddleware,
+  authController.updateEmployeeJobDescription,
+);
 router.get(
   "/employees/:nip/job-descriptions",
   authMiddleware,
