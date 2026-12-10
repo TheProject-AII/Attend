@@ -1622,28 +1622,36 @@ exports.getEmployeeJobDescriptions = async (req, res) => {
 
     let sql = `
       SELECT
-        id,
-        employee_nip,
-        frequency,
-        task_number,
-        title,
-        description,
-        minutes,
-        hours,
-        created_at,
-        updated_at
-      FROM employee_job_descriptions
-      WHERE employee_nip = $1
+        jd.id,
+        jd.employee_nip,
+        jd.frequency,
+        jd.task_number,
+        jd.title,
+        jd.description,
+        jd.minutes,
+        jd.hours,
+        jd.created_at,
+        jd.updated_at,
+        jd.created_by,
+        jd.updated_by,
+        creator.name AS created_by_name,
+        updater.name AS updated_by_name
+      FROM employee_job_descriptions jd
+      LEFT JOIN users creator
+        ON creator.id = jd.created_by
+      LEFT JOIN users updater
+        ON updater.id = jd.updated_by
+      WHERE jd.employee_nip = $1
     `;
 
     if (frequency) {
       values.push(frequency);
-      sql += ` AND frequency = $2`;
+      sql += ` AND jd.frequency = $2`;
     }
 
     sql += `
       ORDER BY
-        CASE frequency
+        CASE jd.frequency
           WHEN 'Daily' THEN 1
           WHEN 'Weekly' THEN 2
           WHEN 'Monthly' THEN 3
@@ -1651,7 +1659,7 @@ exports.getEmployeeJobDescriptions = async (req, res) => {
           WHEN 'Ad-hoc' THEN 5
           ELSE 6
         END,
-        id ASC
+        jd.id ASC
     `;
 
     const result = await pool.query(sql, values);
@@ -1677,6 +1685,8 @@ exports.createEmployeeJobDescription = async (req, res) => {
     const { frequency, task_number, title, description, minutes, hours } =
       req.body;
 
+    const createdBy = req.user?.id;
+
     const allowedFrequencies = [
       "Daily",
       "Weekly",
@@ -1684,6 +1694,13 @@ exports.createEmployeeJobDescription = async (req, res) => {
       "Yearly",
       "Ad-hoc",
     ];
+
+    if (!createdBy) {
+      return res.status(401).json({
+        success: false,
+        message: "Identitas pengguna tidak ditemukan.",
+      });
+    }
 
     if (!nip) {
       return res.status(400).json({
@@ -1738,9 +1755,10 @@ exports.createEmployeeJobDescription = async (req, res) => {
           title,
           description,
           minutes,
-          hours
+          hours,
+          created_by
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
         RETURNING *
       `,
       [
@@ -1751,6 +1769,7 @@ exports.createEmployeeJobDescription = async (req, res) => {
         description?.trim() || null,
         parsedMinutes,
         parsedHours,
+        createdBy,
       ],
     );
 
@@ -1765,7 +1784,7 @@ exports.createEmployeeJobDescription = async (req, res) => {
     if (err.code === "23503") {
       return res.status(400).json({
         success: false,
-        message: "NIP karyawan tidak ditemukan.",
+        message: "Data karyawan atau HR tidak ditemukan.",
       });
     }
 
@@ -1775,7 +1794,122 @@ exports.createEmployeeJobDescription = async (req, res) => {
     });
   }
 };
+exports.updateEmployeeJobDescription = async (req, res) => {
+  try {
+    const { nip, id } = req.params;
+    const { frequency, task_number, title, description, minutes, hours } =
+      req.body;
 
+    const updatedBy = req.user?.id;
+
+    const allowedFrequencies = [
+      "Daily",
+      "Weekly",
+      "Monthly",
+      "Yearly",
+      "Ad-hoc",
+    ];
+
+    if (!updatedBy) {
+      return res.status(401).json({
+        success: false,
+        message: "Identitas pengguna tidak ditemukan.",
+      });
+    }
+
+    if (
+      !allowedFrequencies.includes(frequency) ||
+      typeof title !== "string" ||
+      !title.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Kategori dan judul tugas wajib diisi dengan benar.",
+      });
+    }
+
+    const parseDuration = (value) => {
+      if (value === null || value === undefined || value === "") {
+        return null;
+      }
+
+      const parsed = Number(value);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : NaN;
+    };
+
+    const parsedMinutes = parseDuration(minutes);
+    const parsedHours = parseDuration(hours);
+
+    if (
+      (parsedMinutes !== null &&
+        (!Number.isInteger(parsedMinutes) || Number.isNaN(parsedMinutes))) ||
+      (parsedHours !== null &&
+        (!Number.isFinite(parsedHours) || Number.isNaN(parsedHours))) ||
+      (parsedMinutes === null && parsedHours === null)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Isi durasi menit atau jam dengan angka yang valid.",
+      });
+    }
+
+    const result = await pool.query(
+      `
+        UPDATE employee_job_descriptions
+        SET
+          frequency = $1,
+          task_number = $2,
+          title = $3,
+          description = $4,
+          minutes = $5,
+          hours = $6,
+          updated_by = $7,
+          updated_at = NOW()
+        WHERE id = $8
+          AND employee_nip = $9
+        RETURNING *
+      `,
+      [
+        frequency,
+        task_number?.trim() || null,
+        title.trim(),
+        description?.trim() || null,
+        parsedMinutes,
+        parsedHours,
+        updatedBy,
+        id,
+        nip,
+      ],
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Job Description tidak ditemukan.",
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: "Job Description berhasil diperbarui.",
+      data: result.rows[0],
+    });
+  } catch (err) {
+    console.error("UPDATE JOB DESCRIPTION ERROR:", err);
+
+    if (err.code === "23503") {
+      return res.status(400).json({
+        success: false,
+        message: "Data HR tidak ditemukan.",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Gagal memperbarui Job Description.",
+    });
+  }
+};
 exports.changePassword = async (req, res) => {
   try {
     const { current_password, new_password, confirm_password } = req.body;

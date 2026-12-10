@@ -123,11 +123,7 @@ export default function EmployeeDetail({ open, employee, onClose }) {
 
       const newJob = response.data?.data;
 
-      if (newJob) {
-        setJobs((previousJobs) => [...previousJobs, newJob]);
-      } else {
-        await fetchJobs();
-      }
+      await fetchJobs();
 
       setFrequency(String(frequency).toLowerCase().replace("-", ""));
       setJobModalOpen(false);
@@ -156,6 +152,25 @@ export default function EmployeeDetail({ open, employee, onClose }) {
       year: "numeric",
     });
   };
+
+  const formatDateTime = (value) => {
+    if (!value) return "-";
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) return "-";
+
+    return date.toLocaleString("id-ID", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "Asia/Jakarta",
+    });
+  };
+
   const filteredJobs = jobs.filter(
     (job) => normalizeFrequency(job.frequency) === frequency,
   );
@@ -669,6 +684,32 @@ export default function EmployeeDetail({ open, employee, onClose }) {
                                   Duration: {job.hours} hours
                                 </Typography>
                               )}
+
+                              <Divider sx={{ my: 1.5 }} />
+
+                              <Stack spacing={0.5}>
+                                <Typography
+                                  variant="caption"
+                                  color="text.secondary"
+                                  sx={{ fontWeight: 700 }}
+                                >
+                                  Last Update: {job.created_by_name || "-"}
+                                  {job.created_at &&
+                                    ` | ${formatDateTime(job.created_at)}`}
+                                </Typography>
+
+                                {job.updated_by && (
+                                  <Typography
+                                    variant="caption"
+                                    color="success.main"
+                                  >
+                                    last updated by:{" "}
+                                    {job.updated_by_name || "-"}
+                                    {job.updated_at &&
+                                      ` · ${formatDateTime(job.updated_at)}`}
+                                  </Typography>
+                                )}
+                              </Stack>
                             </Paper>
                           ))}
                         </Stack>

@@ -132,20 +132,42 @@ export default function JobDescriptionForm({
     onClose();
   };
 
+  const fieldSx = {
+    "& .MuiOutlinedInput-root": {
+      borderRadius: 1,
+      backgroundColor: "background.paper",
+    },
+  };
+
   return (
-    <Dialog open={open} onClose={handleClose} fullWidth maxWidth="md">
-      <DialogTitle>
+    <Dialog
+      open={open}
+      onClose={handleClose}
+      fullWidth
+      maxWidth="md"
+      PaperProps={{
+        sx: {
+          width: "100%",
+          borderRadius: 1,
+          overflow: "hidden",
+        },
+      }}
+    >
+      <DialogTitle sx={{ px: 3, py: 2.5 }}>
         <Stack
           direction="row"
           justifyContent="space-between"
           alignItems="center"
+          width="100%"
+          spacing={2}
         >
-          <Box>
+          <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="h6" fontWeight={700}>
-              Tambah Job Description
+              Add Job Description
             </Typography>
+
             <Typography variant="body2" color="text.secondary">
-              Atur tanggung jawab dan frekuensi pekerjaan karyawan.
+              Define employee responsibilities and work frequency.
             </Typography>
           </Box>
 
@@ -156,14 +178,19 @@ export default function JobDescriptionForm({
             }
             color="primary"
             variant="outlined"
+            sx={{
+              fontWeight: 600,
+              flexShrink: 0,
+              ml: "auto",
+            }}
           />
         </Stack>
       </DialogTitle>
-
       <Box component="form" onSubmit={handleSubmit}>
-        <DialogContent dividers>
+        <DialogContent dividers sx={{ px: 3, py: 3 }}>
           <Grid container spacing={2.5}>
-            <Grid item xs={12} sm={4}>
+            {/* BARIS 1: TASK NUMBER, NAMA TUGAS, FREKUENSI */}
+            <Grid size={{ xs: 12, sm: 4 }}>
               <TextField
                 fullWidth
                 required
@@ -173,26 +200,28 @@ export default function JobDescriptionForm({
                 value={form.task_number}
                 onChange={handleChange}
                 error={!!errors.task_number}
-                helperText={errors.task_number}
+                helperText={errors.task_number || " "}
+                sx={fieldSx}
               />
             </Grid>
 
-            <Grid item xs={12} sm={8}>
+            <Grid size={{ xs: 12, sm: 5 }}>
               <TextField
                 fullWidth
                 required
                 name="title"
                 label="Nama Tugas"
-                placeholder="Contoh: Report Petty Cash Pool"
+                placeholder="Contoh: Report Petty Cash"
                 value={form.title}
                 onChange={handleChange}
                 error={!!errors.title}
-                helperText={errors.title}
+                helperText={errors.title || " "}
+                sx={fieldSx}
               />
             </Grid>
 
-            <Grid item xs={12}>
-              <FormControl fullWidth>
+            <Grid size={{ xs: 12, sm: 3 }}>
+              <FormControl fullWidth sx={fieldSx}>
                 <InputLabel id="job-frequency-label">Frekuensi</InputLabel>
                 <Select
                   labelId="job-frequency-label"
@@ -210,23 +239,35 @@ export default function JobDescriptionForm({
               </FormControl>
             </Grid>
 
-            <Grid item xs={12}>
+            {/* BARIS 2: DETAIL PEKERJAAN FULL WIDTH */}
+            <Grid size={{ xs: 12 }}>
               <TextField
                 fullWidth
                 required
                 multiline
-                minRows={3}
+                minRows={4}
                 name="description"
                 label="Detail Pekerjaan"
-                placeholder="Jelaskan proses dan hasil pekerjaan..."
+                placeholder="Jelaskan proses, tanggung jawab, dan hasil pekerjaan..."
                 value={form.description}
                 onChange={handleChange}
                 error={!!errors.description}
-                helperText={errors.description}
+                helperText={errors.description || " "}
+                sx={{
+                  ...fieldSx,
+                  "& .MuiOutlinedInput-root": {
+                    borderRadius: 1,
+                    alignItems: "flex-start",
+                  },
+                  "& textarea": {
+                    lineHeight: 1.6,
+                  },
+                }}
               />
             </Grid>
 
-            <Grid item xs={12} sm={6}>
+            {/* BARIS 3: DURASI */}
+            <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
                 fullWidth
                 type="number"
@@ -235,13 +276,16 @@ export default function JobDescriptionForm({
                 placeholder="Contoh: 15"
                 value={form.minutes}
                 onChange={handleChange}
-                inputProps={{ min: 0, step: 1 }}
+                slotProps={{
+                  htmlInput: { min: 0, step: 1 },
+                }}
                 error={!!errors.minutes}
                 helperText={errors.minutes || "Opsional jika durasi jam diisi"}
+                sx={fieldSx}
               />
             </Grid>
 
-            <Grid item xs={12} sm={6}>
+            <Grid size={{ xs: 12, sm: 6 }}>
               <TextField
                 fullWidth
                 type="number"
@@ -250,14 +294,17 @@ export default function JobDescriptionForm({
                 placeholder="Contoh: 0.25"
                 value={form.hours}
                 onChange={handleChange}
-                inputProps={{ min: 0, step: 0.01 }}
+                slotProps={{
+                  htmlInput: { min: 0, step: 0.01 },
+                }}
                 error={!!errors.hours}
                 helperText={errors.hours || "Opsional jika durasi menit diisi"}
+                sx={fieldSx}
               />
             </Grid>
 
             {submitError && (
-              <Grid item xs={12}>
+              <Grid size={{ xs: 12 }}>
                 <Typography color="error" variant="body2">
                   {submitError}
                 </Typography>
@@ -266,12 +313,32 @@ export default function JobDescriptionForm({
           </Grid>
         </DialogContent>
 
-        <DialogActions sx={{ p: 2.5, gap: 1 }}>
+        <DialogActions
+          sx={{
+            px: 3,
+            py: 2,
+            gap: 1.5,
+          }}
+        >
           <Button
             onClick={handleClose}
             disabled={loading}
+            variant="outlined"
             color="inherit"
             startIcon={<X size={18} />}
+            sx={{
+              borderRadius: 2,
+              px: 2.5,
+              py: 1,
+              borderColor: "divider",
+              color: "text.secondary",
+              textTransform: "none",
+              fontWeight: 600,
+              "&:hover": {
+                borderColor: "text.secondary",
+                bgcolor: "action.hover",
+              },
+            }}
           >
             Batal
           </Button>
@@ -281,6 +348,13 @@ export default function JobDescriptionForm({
             variant="contained"
             disabled={loading}
             startIcon={<Save size={18} />}
+            sx={{
+              borderRadius: 2,
+              px: 2.5,
+              py: 1,
+              textTransform: "none",
+              fontWeight: 600,
+            }}
           >
             {loading ? "Menyimpan..." : "Simpan Tugas"}
           </Button>
