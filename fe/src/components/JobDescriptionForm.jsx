@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Box,
   Button,
@@ -41,10 +41,36 @@ export default function JobDescriptionForm({
   onSubmit,
   employeeId,
   loading = false,
+  initialData = null,
 }) {
   const [form, setForm] = useState(initialForm);
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
+
+  const isEdit = Boolean(initialData);
+
+  // Isi form dari data tugas saat mode edit, kosongkan saat mode tambah
+  useEffect(() => {
+    if (!open) return;
+
+    if (initialData) {
+      setForm({
+        task_number: initialData.task_number ?? "",
+        title: initialData.title ?? "",
+        description: initialData.description ?? "",
+        frequency: String(initialData.frequency || "daily")
+          .toLowerCase()
+          .replace(/[-\s]/g, ""),
+        minutes: initialData.minutes ?? "",
+        hours: initialData.hours ?? "",
+      });
+    } else {
+      setForm(initialForm);
+    }
+
+    setErrors({});
+    setSubmitError("");
+  }, [open, initialData]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -65,15 +91,15 @@ export default function JobDescriptionForm({
   const validate = () => {
     const nextErrors = {};
 
-    if (!form.task_number.trim()) {
+    if (!String(form.task_number).trim()) {
       nextErrors.task_number = "Nomor tugas wajib diisi";
     }
 
-    if (!form.title.trim()) {
+    if (!String(form.title).trim()) {
       nextErrors.title = "Nama tugas wajib diisi";
     }
 
-    if (!form.description.trim()) {
+    if (!String(form.description).trim()) {
       nextErrors.description = "Detail pekerjaan wajib diisi";
     }
 
@@ -105,9 +131,9 @@ export default function JobDescriptionForm({
     if (loading || !validate()) return;
 
     const payload = {
-      task_number: form.task_number.trim(),
-      title: form.title.trim(),
-      description: form.description.trim(),
+      task_number: String(form.task_number).trim(),
+      title: String(form.title).trim(),
+      description: String(form.description).trim(),
       frequency: form.frequency,
       minutes: form.minutes === "" ? null : Number(form.minutes),
       hours: form.hours === "" ? null : Number(form.hours),
@@ -163,7 +189,7 @@ export default function JobDescriptionForm({
         >
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Typography variant="h6" fontWeight={700}>
-              Add Job Description
+              {isEdit ? "Edit Job Description" : "Add Job Description"}{" "}
             </Typography>
 
             <Typography variant="body2" color="text.secondary">
@@ -356,7 +382,11 @@ export default function JobDescriptionForm({
               fontWeight: 600,
             }}
           >
-            {loading ? "Menyimpan..." : "Simpan Tugas"}
+            {loading
+              ? "Menyimpan..."
+              : isEdit
+                ? "Simpan Perubahan"
+                : "Simpan Tugas"}
           </Button>
         </DialogActions>
       </Box>

@@ -24,6 +24,7 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import CloseIcon from "@mui/icons-material/Close";
 import AddIcon from "@mui/icons-material/Add";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import WorkOutlineIcon from "@mui/icons-material/Work";
 import JobDescriptionForm from "../../components/JobDescriptionForm";
 import api from "../../services/api";
@@ -46,10 +47,9 @@ const normalizeFrequency = (value = "") => {
 };
 
 export default function EmployeeDetail({ open, employee, onClose }) {
-  if (!open || !employee) {
-    return null;
-  }
   const [jobModalOpen, setJobModalOpen] = useState(false);
+  const [editingJob, setEditingJob] = useState(null);
+
   const [frequency, setFrequency] = useState("daily");
   const [jobs, setJobs] = useState([]);
   const [loadingJobs, setLoadingJobs] = useState(false);
@@ -116,17 +116,19 @@ export default function EmployeeDetail({ open, employee, onClose }) {
     };
 
     try {
-      const response = await api.post(
-        `/auth/employees/${encodeURIComponent(employee.nip)}/job-descriptions`,
-        requestBody,
-      );
+      const baseUrl = `/auth/employees/${encodeURIComponent(employee.nip)}/job-descriptions`;
 
-      const newJob = response.data?.data;
+      if (editingJob) {
+        await api.put(`${baseUrl}/${editingJob.id}`, requestBody);
+      } else {
+        await api.post(baseUrl, requestBody);
+      }
 
       await fetchJobs();
 
       setFrequency(String(frequency).toLowerCase().replace("-", ""));
       setJobModalOpen(false);
+      setEditingJob(null);
     } catch (error) {
       console.error(
         "Gagal menyimpan Job Description:",
@@ -282,12 +284,17 @@ export default function EmployeeDetail({ open, employee, onClose }) {
         </DialogTitle>
 
         <DialogContent dividers>
-          <Grid container spacing={3} alignItems="flex-start">
+          <Grid container spacing={3} alignItems="stretch">
             {/* KOLOM KIRI: INFORMASI KARYAWAN */}
             <Grid size={{ xs: 12, lg: 4 }}>
               <Paper
                 variant="outlined"
-                sx={{ p: { xs: 2, md: 3 }, borderRadius: 2 }}
+                sx={{
+                  p: { xs: 2, md: 3 },
+                  borderRadius: 2,
+                  height: { xs: "auto", lg: "calc(90vh - 180px)" },
+                  overflowY: { xs: "visible", lg: "auto" },
+                }}
               >
                 <Stack
                   direction="row"
@@ -504,7 +511,10 @@ export default function EmployeeDetail({ open, employee, onClose }) {
                         variant="contained"
                         size="small"
                         startIcon={<AddIcon />}
-                        onClick={() => setJobModalOpen(true)}
+                        onClick={() => {
+                          setEditingJob(null);
+                          setJobModalOpen(true);
+                        }}
                         sx={{
                           ml: "auto",
                           flexShrink: 0,
@@ -636,28 +646,70 @@ export default function EmployeeDetail({ open, employee, onClose }) {
                             <Paper
                               key={job.id}
                               variant="outlined"
-                              sx={{ p: 2, borderRadius: 2 }}
+                              sx={{
+                                p: 2,
+                                pr: 9,
+                                borderRadius: 2,
+                                position: "relative",
+                              }}
                             >
                               <Stack
                                 direction="row"
                                 justifyContent="space-between"
                                 alignItems="flex-start"
                                 spacing={1}
+                                sx={{ width: "100%" }}
                               >
-                                <Typography fontWeight={700}>
-                                  {job.task_number
-                                    ? `${job.task_number} · `
-                                    : ""}
-                                  {job.title}
-                                </Typography>
+                                <Stack
+                                  direction="row"
+                                  alignItems="center"
+                                  spacing={1}
+                                  flexWrap="wrap"
+                                  useFlexGap
+                                  sx={{ minWidth: 0 }}
+                                >
+                                  <Typography fontWeight={700}>
+                                    {job.task_number
+                                      ? `${job.task_number} · `
+                                      : ""}
+                                    {job.title}
+                                  </Typography>
 
-                                {job.minutes != null && (
-                                  <Chip
-                                    size="small"
-                                    label={`${job.minutes} minutes`}
-                                    variant="outlined"
-                                  />
-                                )}
+                                  {job.minutes != null && (
+                                    <Chip
+                                      size="small"
+                                      label={`${job.minutes} minutes`}
+                                      variant="outlined"
+                                    />
+                                  )}
+                                </Stack>
+
+                                <Button
+                                  size="small"
+                                  variant="contained"
+                                  color="error"
+                                  disableElevation
+                                  onClick={() => {
+                                    setEditingJob(job);
+                                    setJobModalOpen(true);
+                                  }}
+                                  sx={{
+                                    position: "absolute",
+                                    top: 12,
+                                    right: 12,
+                                    minWidth: 0,
+                                    px: 1.5,
+                                    py: 0.25,
+                                    flexShrink: 0,
+                                    textTransform: "none",
+                                    fontWeight: 600,
+                                    fontSize: 12,
+                                    color: "#fff",
+                                    borderRadius: 1,
+                                  }}
+                                >
+                                  Edit
+                                </Button>
                               </Stack>
 
                               {job.description && (
@@ -687,28 +739,24 @@ export default function EmployeeDetail({ open, employee, onClose }) {
 
                               <Divider sx={{ my: 1.5 }} />
 
-                              <Stack spacing={0.5}>
+                              <Stack
+                                direction="row"
+                                alignItems="center"
+                                justifyContent="space-between"
+                                spacing={1}
+                              >
                                 <Typography
                                   variant="caption"
                                   color="text.secondary"
                                   sx={{ fontWeight: 700 }}
                                 >
-                                  Last Update: {job.created_by_name || "-"}
-                                  {job.created_at &&
-                                    ` | ${formatDateTime(job.created_at)}`}
+                                  Last Update:{" "}
+                                  {job.updated_by_name ||
+                                    job.created_by_name ||
+                                    "-"}
+                                  {(job.updated_at || job.created_at) &&
+                                    ` | ${formatDateTime(job.updated_at || job.created_at)}`}
                                 </Typography>
-
-                                {job.updated_by && (
-                                  <Typography
-                                    variant="caption"
-                                    color="success.main"
-                                  >
-                                    last updated by:{" "}
-                                    {job.updated_by_name || "-"}
-                                    {job.updated_at &&
-                                      ` · ${formatDateTime(job.updated_at)}`}
-                                  </Typography>
-                                )}
                               </Stack>
                             </Paper>
                           ))}
@@ -725,11 +773,11 @@ export default function EmployeeDetail({ open, employee, onClose }) {
                     sx={{
                       p: { xs: 2, md: 2.5 },
                       borderRadius: 2,
-                      height: "auto",
+                      height: { xs: "auto", lg: "calc(90vh - 180px)" },
                       minHeight: 400,
                       display: "flex",
                       flexDirection: "column",
-                      overflow: "hidden",
+                      overflowY: { xs: "visible", lg: "auto" },
                     }}
                   >
                     <Typography
@@ -900,8 +948,12 @@ export default function EmployeeDetail({ open, employee, onClose }) {
       {/* MODAL KEDUA: TAMBAH JOB DESCRIPTION */}
       <JobDescriptionForm
         open={jobModalOpen}
-        onClose={() => setJobModalOpen(false)}
+        onClose={() => {
+          setJobModalOpen(false);
+          setEditingJob(null);
+        }}
         employeeId={employee.nip}
+        initialData={editingJob}
         onSubmit={handleCreateJob}
       />
     </>
