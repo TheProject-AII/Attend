@@ -70,6 +70,24 @@ const countWorkingDays = (startDate, endDate, workDays) => {
   return total;
 };
 
+const EMPTY_BUSINESS_TRIP = {
+  tripTiming: "PRE_TRIP",
+  destination: "",
+  departureDate: "",
+  returnDate: "",
+  transportEstimate: "",
+  hrDeterminesAccommodation: false,
+  accommodationName: "",
+  hotelRate: "",
+  fnbRate: "",
+  transportAmount: "",
+  transportFile: null,
+  hotelAmount: "",
+  hotelFile: null,
+  fnbAmount: "",
+  fnbFile: null,
+};
+
 export default function Leave() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -98,16 +116,7 @@ export default function Leave() {
   const [openOvertimeDetail, setOpenOvertimeDetail] = useState(false);
   const [businessTripContext, setBusinessTripContext] = useState(null);
   const [openBusinessTripDetail, setOpenBusinessTripDetail] = useState(false);
-  const [businessTrip, setBusinessTrip] = useState({
-    destination: "",
-    departureDate: "",
-    returnDate: "",
-    transportEstimate: "",
-    hrDeterminesAccommodation: false,
-    accommodationName: "",
-    hotelRate: "",
-    fnbRate: "",
-  });
+  const [businessTrip, setBusinessTrip] = useState(EMPTY_BUSINESS_TRIP);
   const [summary, setSummary] = useState({
     leave_balance: 0,
     cuti_taken_days: 0,
@@ -382,7 +391,8 @@ export default function Leave() {
         !businessTrip.departureDate ||
         !businessTrip.returnDate ||
         !reason.trim() ||
-        (!businessTrip.hrDeterminesAccommodation &&
+        (businessTrip.tripTiming !== "POST_TRIP" &&
+          !businessTrip.hrDeterminesAccommodation &&
           (!businessTrip.accommodationName.trim() ||
             businessTrip.hotelRate === "" ||
             businessTrip.fnbRate === ""))
@@ -418,31 +428,63 @@ export default function Leave() {
       try {
         setSubmitLoading(true);
 
-        await businessTripService.create({
+        const isPostTrip = businessTrip.tripTiming === "POST_TRIP";
+        const usesHrRate =
+          !isPostTrip && businessTrip.hrDeterminesAccommodation;
+
+        const response = await businessTripService.create({
+          trip_timing: isPostTrip ? "POST_TRIP" : "PRE_TRIP",
           destination: businessTrip.destination.trim(),
           purpose: reason.trim(),
           departure_date: businessTrip.departureDate,
           return_date: businessTrip.returnDate,
-          hr_determines_accommodation: Boolean(
-            businessTrip.hrDeterminesAccommodation,
-          ),
-          accommodation_name: businessTrip.hrDeterminesAccommodation
+          hr_determines_accommodation: Boolean(usesHrRate),
+          accommodation_name: usesHrRate
             ? null
-            : businessTrip.accommodationName.trim(),
-          hotel_rate: businessTrip.hrDeterminesAccommodation
-            ? null
-            : Number(businessTrip.hotelRate),
-          fnb_rate: businessTrip.hrDeterminesAccommodation
-            ? null
-            : Number(businessTrip.fnbRate),
+            : businessTrip.accommodationName.trim() || null,
+          hotel_rate:
+            usesHrRate || isPostTrip ? null : Number(businessTrip.hotelRate),
+          fnb_rate:
+            usesHrRate || isPostTrip ? null : Number(businessTrip.fnbRate),
+          ...(isPostTrip && {
+            transport_amount: Number(businessTrip.transportAmount),
+            hotel_amount: Number(businessTrip.hotelAmount),
+            fnb_amount: Number(businessTrip.fnbAmount),
+          }),
         });
 
-        setOpenDialog(false);
+        // Upload bukti reimburse ke trip yang baru dibuat
+        let uploadFailed = false;
 
+        if (isPostTrip) {
+          const tripId = response.data?.data?.id;
+          const receipts = [
+            ["TRANSPORT_TICKET", businessTrip.transportFile],
+            ["HOTEL_RECEIPT", businessTrip.hotelFile],
+            ["FNB_RECEIPT", businessTrip.fnbFile],
+          ].filter(([, file]) => file);
+
+          for (const [type, file] of receipts) {
+            const formData = new FormData();
+            formData.append("files", file);
+            formData.append("attachment_type", type);
+
+            try {
+              await businessTripService.uploadAttachments(tripId, formData);
+            } catch (uploadErr) {
+              console.error("UPLOAD RECEIPT ERROR:", type, uploadErr);
+              uploadFailed = true;
+            }
+          }
+        }
+
+        setOpenDialog(false);
         await Swal.fire({
-          icon: "success",
-          title: "Success",
-          text: "Business Trip request submitted successfully.",
+          icon: uploadFailed ? "warning" : "success",
+          title: uploadFailed ? "Sebagian bukti gagal diunggah" : "Success",
+          text: uploadFailed
+            ? "Pengajuan terkirim, tapi ada bukti yang tidak diunggah. Hubungi HR atau unggah ulang dari detail pengajuan."
+            : "Business Trip request submitted successfully.",
         });
 
         setLeaveType("SAKIT");
@@ -451,17 +493,7 @@ export default function Leave() {
         setReason("");
         setAttachment(null);
 
-        setBusinessTrip({
-          destination: "",
-          departureDate: "",
-          returnDate: "",
-          transportEstimate: "",
-          hrDeterminesAccommodation: false,
-          accommodationName: "",
-          hotelRate: "",
-          fnbRate: "",
-        });
-
+        setBusinessTrip(EMPTY_BUSINESS_TRIP);
         await loadHistory();
       } catch (err) {
         console.error("BUSINESS TRIP SUBMIT ERROR:", err);
@@ -976,16 +1008,7 @@ export default function Leave() {
         setEndTime={setEndTime}
         open={openDialog}
         onClose={() => {
-          setBusinessTrip({
-            destination: "",
-            departureDate: "",
-            returnDate: "",
-            transportEstimate: "",
-            hrDeterminesAccommodation: false,
-            accommodationName: "",
-            hotelRate: "",
-            fnbRate: "",
-          });
+          setBusinessTrip(EMPTY_BUSINESS_TRIP);
           setOpenDialog(false);
           setSubmitError("");
           setLeaveType("SAKIT");

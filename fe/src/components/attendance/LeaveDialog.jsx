@@ -14,6 +14,7 @@ import {
   Alert,
   Checkbox,
   FormControlLabel,
+  IconButton,
 } from "@mui/material";
 
 import AttachFileRoundedIcon from "@mui/icons-material/AttachFileRounded";
@@ -24,6 +25,84 @@ const formatRupiah = (value) =>
     currency: "IDR",
     maximumFractionDigits: 0,
   }).format(Number(value || 0));
+
+function ExpenseRow({
+  label,
+  amount,
+  file,
+  onAmount,
+  onFile,
+  labelStyle,
+  inputStyle,
+}) {
+  return (
+    <Box>
+      <Typography sx={labelStyle}>{label}</Typography>
+      <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+        <TextField
+          fullWidth
+          type="text"
+          inputProps={{ inputMode: "numeric" }}
+          placeholder="0"
+          value={
+            amount === "" || amount == null
+              ? ""
+              : Number(amount).toLocaleString("id-ID")
+          }
+          onChange={(e) => {
+            const digits = e.target.value
+              .replace(/\D/g, "")
+              .replace(/^0+(?=\d)/, "");
+            onAmount(digits);
+          }}
+          InputProps={{
+            startAdornment: (
+              <Typography sx={{ mr: 1, color: "text.secondary", fontSize: 14 }}>
+                Rp
+              </Typography>
+            ),
+          }}
+          sx={inputStyle}
+        />
+        <IconButton
+          component="label"
+          title="Lampirkan bukti"
+          color={file ? "primary" : "default"}
+          sx={{
+            width: 48,
+            height: 48,
+            flexShrink: 0,
+            border: 1,
+            borderRadius: 1,
+            borderColor: file ? "primary.main" : "divider",
+          }}
+        >
+          <AttachFileRoundedIcon fontSize="small" />
+          <input
+            hidden
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png"
+            onChange={(e) => {
+              if (e.target.files?.length) onFile(e.target.files[0]);
+              e.target.value = "";
+            }}
+          />
+        </IconButton>
+      </Box>
+      {file && (
+        <Typography
+          variant="caption"
+          color="text.secondary"
+          display="block"
+          noWrap
+          sx={{ mt: 0.5 }}
+        >
+          {file.name}
+        </Typography>
+      )}
+    </Box>
+  );
+}
 
 export default function LeaveDialog({
   open,
@@ -56,6 +135,7 @@ export default function LeaveDialog({
   submitError = "",
   setSubmitError,
   businessTrip = {
+    tripTiming: "PRE_TRIP",
     destination: "",
     departureDate: "",
     returnDate: "",
@@ -64,6 +144,12 @@ export default function LeaveDialog({
     accommodationName: "",
     hotelRate: "",
     fnbRate: "",
+    transportAmount: "",
+    transportFile: null,
+    hotelAmount: "",
+    hotelFile: null,
+    fnbAmount: "",
+    fnbFile: null,
   },
   setBusinessTrip,
   businessTripContext,
@@ -106,6 +192,7 @@ export default function LeaveDialog({
     setCutiType?.("TAHUNAN");
 
     setBusinessTrip?.({
+      tripTiming: "PRE_TRIP",
       destination: "",
       departureDate: "",
       returnDate: "",
@@ -114,6 +201,12 @@ export default function LeaveDialog({
       accommodationName: "",
       hotelRate: "",
       fnbRate: "",
+      transportAmount: "",
+      transportFile: null,
+      hotelAmount: "",
+      hotelFile: null,
+      fnbAmount: "",
+      fnbFile: null,
     });
   };
 
@@ -130,6 +223,42 @@ export default function LeaveDialog({
       : 0;
 
   const hotelNights = Math.max(0, tripDays - 1);
+  const isPostTrip = businessTrip?.tripTiming === "POST_TRIP";
+
+  // Tanggal hari ini (WIB) dan batas 7 hari ke belakang, format YYYY-MM-DD
+  const todayStr = new Date().toLocaleDateString("en-CA", {
+    timeZone: "Asia/Jakarta",
+  });
+  const minReturnPost = (() => {
+    const d = new Date(`${todayStr}T00:00:00`);
+    d.setDate(d.getDate() - 7);
+    return d.toLocaleDateString("en-CA");
+  })();
+
+  const postTripDateInvalid =
+    isPostTrip &&
+    Boolean(tripReturn) &&
+    (tripReturn > todayStr || tripReturn < minReturnPost);
+
+  const postTripItems = [
+    {
+      amount: businessTrip?.transportAmount,
+      file: businessTrip?.transportFile,
+    },
+    { amount: businessTrip?.hotelAmount, file: businessTrip?.hotelFile },
+    { amount: businessTrip?.fnbAmount, file: businessTrip?.fnbFile },
+  ];
+
+  const postTripTotal = postTripItems.reduce(
+    (sum, item) => sum + (Number(item.amount) || 0),
+    0,
+  );
+
+  // Field kosong dianggap 0. Biaya > 0 tetap wajib ada bukti.
+  const postTripExpenseInvalid =
+    isPostTrip &&
+    (postTripItems.some((item) => Number(item.amount || 0) > 0 && !item.file) ||
+      postTripTotal <= 0);
 
   return (
     <Dialog
@@ -215,10 +344,37 @@ export default function LeaveDialog({
 
         {isBusinessTrip ? (
           <>
+            <Box sx={{ mt: 2 }}>
+              <Typography sx={labelStyle}>Jenis Pengajuan</Typography>
+              <FormControl fullWidth>
+                <Select
+                  value={businessTrip?.tripTiming || "PRE_TRIP"}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setBusinessTrip?.((previous) => ({
+                      ...previous,
+                      tripTiming: value,
+                      departureDate: "",
+                      returnDate: "",
+                      hrDeterminesAccommodation:
+                        value === "POST_TRIP"
+                          ? false
+                          : previous.hrDeterminesAccommodation,
+                    }));
+                  }}
+                >
+                  <MenuItem value="PRE_TRIP">Sebelum perjalanan</MenuItem>
+                  <MenuItem value="POST_TRIP">
+                    Sesudah perjalanan (reimburse)
+                  </MenuItem>
+                </Select>
+              </FormControl>
+            </Box>
+
             <Alert severity="info" sx={{ mt: 2 }}>
-              Business Trip akan melalui approval atasan, HR, Director, dan
-              Finance. Dana perjalanan dicairkan setelah seluruh approval
-              selesai.
+              {isPostTrip
+                ? "Reimburse diajukan maksimal 7 hari setelah tanggal pulang dan melalui approval atasan, HR, Director, dan Finance. Dana ditransfer sesuai bukti pengeluaran setelah seluruh approval selesai."
+                : "Business Trip akan melalui approval atasan, HR, Director, dan Finance. Dana perjalanan dicairkan setelah seluruh approval selesai."}
             </Alert>
 
             <Box sx={{ mt: 2 }}>
@@ -251,6 +407,7 @@ export default function LeaveDialog({
                   fullWidth
                   type="date"
                   value={tripDeparture}
+                  inputProps={{ max: isPostTrip ? todayStr : undefined }}
                   onChange={(e) =>
                     updateBusinessTrip("departureDate", e.target.value)
                   }
@@ -265,7 +422,20 @@ export default function LeaveDialog({
                   fullWidth
                   type="date"
                   value={tripReturn}
-                  inputProps={{ min: tripDeparture || undefined }}
+                  inputProps={{
+                    min: isPostTrip
+                      ? tripDeparture && tripDeparture > minReturnPost
+                        ? tripDeparture
+                        : minReturnPost
+                      : tripDeparture || undefined,
+                    max: isPostTrip ? todayStr : undefined,
+                  }}
+                  error={postTripDateInvalid}
+                  helperText={
+                    postTripDateInvalid
+                      ? "Tanggal pulang harus antara 7 hari terakhir dan hari ini."
+                      : ""
+                  }
                   onChange={(e) =>
                     updateBusinessTrip("returnDate", e.target.value)
                   }
@@ -275,39 +445,149 @@ export default function LeaveDialog({
               </Box>
             </Box>
 
-            <Box sx={{ mt: 2 }}>
-              <FormControlLabel
-                control={
-                  <Checkbox
-                    checked={Boolean(businessTrip?.hrDeterminesAccommodation)}
-                    onChange={(e) =>
-                      updateBusinessTrip(
-                        "hrDeterminesAccommodation",
-                        e.target.checked,
-                      )
+            {!isPostTrip && (
+              <>
+                <Box sx={{ mt: 2 }}>
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        checked={Boolean(
+                          businessTrip?.hrDeterminesAccommodation,
+                        )}
+                        onChange={(e) =>
+                          updateBusinessTrip(
+                            "hrDeterminesAccommodation",
+                            e.target.checked,
+                          )
+                        }
+                      />
                     }
+                    label="Set by HRD"
                   />
-                }
-                label="Set by HRD"
-              />
-              <Typography
-                sx={{ fontSize: 10 }}
-                color="text.secondary"
-                display="block"
-              >
-                Centang jika hotel dan uang makan ditentukan oleh HRD.
-              </Typography>
-            </Box>
+                  <Typography
+                    sx={{ fontSize: 10 }}
+                    color="text.secondary"
+                    display="block"
+                  >
+                    Centang jika hotel dan uang makan ditentukan oleh HRD.
+                  </Typography>
+                </Box>
 
-            {!businessTrip?.hrDeterminesAccommodation && (
-              <Box sx={{ mt: 1, display: "grid", gap: 2 }}>
+                {!businessTrip?.hrDeterminesAccommodation && (
+                  <Box sx={{ mt: 1, display: "grid", gap: 2 }}>
+                    <Box>
+                      <Typography sx={labelStyle}>
+                        Nama Penginapan / Hotel
+                      </Typography>
+                      <TextField
+                        fullWidth
+                        placeholder="Masukkan nama hotel atau penginapan"
+                        value={businessTrip?.accommodationName || ""}
+                        onChange={(e) =>
+                          updateBusinessTrip(
+                            "accommodationName",
+                            e.target.value,
+                          )
+                        }
+                        sx={inputStyle}
+                      />
+                    </Box>
+
+                    <Box
+                      sx={{
+                        display: "grid",
+                        gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                        gap: 2,
+                      }}
+                    >
+                      <Box>
+                        <Typography sx={labelStyle}>
+                          Harga Penginapan / Malam (Rp)
+                        </Typography>
+                        <TextField
+                          fullWidth
+                          type="number"
+                          inputProps={{ min: 0 }}
+                          placeholder="Contoh: 450000"
+                          value={businessTrip?.hotelRate ?? ""}
+                          onChange={(e) =>
+                            updateBusinessTrip("hotelRate", e.target.value)
+                          }
+                          sx={inputStyle}
+                        />
+                      </Box>
+                      <Box>
+                        <Typography sx={labelStyle}>
+                          Uang Makan / Hari (Rp)
+                        </Typography>
+                        <TextField
+                          fullWidth
+                          type="number"
+                          inputProps={{ min: 0 }}
+                          placeholder="Contoh: 75000"
+                          value={businessTrip?.fnbRate ?? ""}
+                          onChange={(e) =>
+                            updateBusinessTrip("fnbRate", e.target.value)
+                          }
+                          sx={inputStyle}
+                        />
+                      </Box>
+                    </Box>
+                  </Box>
+                )}
+
+                {businessTrip?.hrDeterminesAccommodation && (
+                  <Alert severity="info" sx={{ mt: 2 }}>
+                    Data penginapan dan uang makan akan diisi oleh HRD sebelum
+                    pengajuan disetujui.
+                  </Alert>
+                )}
+
+                {tripDays > 0 && (
+                  <Alert severity="info" sx={{ mt: 2 }}>
+                    <Typography variant="body2">
+                      Duration: <b>{tripDays} days</b>
+                    </Typography>
+                    <Typography variant="body2">
+                      Hotel nights: <b>{hotelNights} nights</b>
+                    </Typography>
+                    {!businessTrip?.hrDeterminesAccommodation ? (
+                      <>
+                        <Typography variant="body2">
+                          Hotel: <b>{businessTrip?.accommodationName || "-"}</b>
+                        </Typography>
+                        <Typography variant="body2">
+                          Hotel rate:{" "}
+                          <b>{formatRupiah(businessTrip?.hotelRate)}/night</b>
+                        </Typography>
+                        <Typography variant="body2">
+                          F&B allowance:{" "}
+                          <b>{formatRupiah(businessTrip?.fnbRate)}/day</b>
+                        </Typography>
+                      </>
+                    ) : (
+                      <Typography variant="body2">
+                        Tarif hotel dan uang makan akan ditentukan HRD.
+                      </Typography>
+                    )}
+                    <Typography variant="body2" sx={{ mt: 1 }}>
+                      Estimasi dihitung berdasarkan durasi perjalanan dan tarif
+                      yang diisi.
+                    </Typography>
+                  </Alert>
+                )}
+              </>
+            )}
+
+            {isPostTrip && (
+              <Box sx={{ mt: 2, display: "grid", gap: 2 }}>
                 <Box>
                   <Typography sx={labelStyle}>
-                    Nama Penginapan / Hotel
+                    Nama Penginapan / Hotel (opsional)
                   </Typography>
                   <TextField
                     fullWidth
-                    placeholder="Masukkan nama hotel atau penginapan"
+                    placeholder="Kosongkan jika tidak menginap"
                     value={businessTrip?.accommodationName || ""}
                     onChange={(e) =>
                       updateBusinessTrip("accommodationName", e.target.value)
@@ -316,88 +596,44 @@ export default function LeaveDialog({
                   />
                 </Box>
 
-                <Box
-                  sx={{
-                    display: "grid",
-                    gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
-                    gap: 2,
-                  }}
-                >
-                  <Box>
-                    <Typography sx={labelStyle}>
-                      Harga Penginapan / Malam (Rp)
-                    </Typography>
-                    <TextField
-                      fullWidth
-                      type="number"
-                      inputProps={{ min: 0 }}
-                      placeholder="Contoh: 450000"
-                      value={businessTrip?.hotelRate ?? ""}
-                      onChange={(e) =>
-                        updateBusinessTrip("hotelRate", e.target.value)
-                      }
-                      sx={inputStyle}
-                    />
-                  </Box>
-                  <Box>
-                    <Typography sx={labelStyle}>
-                      Uang Makan / Hari (Rp)
-                    </Typography>
-                    <TextField
-                      fullWidth
-                      type="number"
-                      inputProps={{ min: 0 }}
-                      placeholder="Contoh: 75000"
-                      value={businessTrip?.fnbRate ?? ""}
-                      onChange={(e) =>
-                        updateBusinessTrip("fnbRate", e.target.value)
-                      }
-                      sx={inputStyle}
-                    />
-                  </Box>
-                </Box>
-              </Box>
-            )}
+                <ExpenseRow
+                  label="Transportasi (Rp)"
+                  amount={businessTrip?.transportAmount}
+                  file={businessTrip?.transportFile}
+                  onAmount={(v) => updateBusinessTrip("transportAmount", v)}
+                  onFile={(f) => updateBusinessTrip("transportFile", f)}
+                  labelStyle={labelStyle}
+                  inputStyle={inputStyle}
+                />
+                <ExpenseRow
+                  label="Hotel (Rp)"
+                  amount={businessTrip?.hotelAmount}
+                  file={businessTrip?.hotelFile}
+                  onAmount={(v) => updateBusinessTrip("hotelAmount", v)}
+                  onFile={(f) => updateBusinessTrip("hotelFile", f)}
+                  labelStyle={labelStyle}
+                  inputStyle={inputStyle}
+                />
+                <ExpenseRow
+                  label="Makan (Rp)"
+                  amount={businessTrip?.fnbAmount}
+                  file={businessTrip?.fnbFile}
+                  onAmount={(v) => updateBusinessTrip("fnbAmount", v)}
+                  onFile={(f) => updateBusinessTrip("fnbFile", f)}
+                  labelStyle={labelStyle}
+                  inputStyle={inputStyle}
+                />
 
-            {businessTrip?.hrDeterminesAccommodation && (
-              <Alert severity="info" sx={{ mt: 2 }}>
-                Data penginapan dan uang makan akan diisi oleh HRD sebelum
-                pengajuan disetujui.
-              </Alert>
-            )}
-
-            {tripDays > 0 && (
-              <Alert severity="info" sx={{ mt: 2 }}>
-                <Typography variant="body2">
-                  Duration: <b>{tripDays} days</b>
-                </Typography>
-                <Typography variant="body2">
-                  Hotel nights: <b>{hotelNights} nights</b>
-                </Typography>
-                {!businessTrip?.hrDeterminesAccommodation ? (
-                  <>
-                    <Typography variant="body2">
-                      Hotel: <b>{businessTrip?.accommodationName || "-"}</b>
-                    </Typography>
-                    <Typography variant="body2">
-                      Hotel rate:{" "}
-                      <b>{formatRupiah(businessTrip?.hotelRate)}/night</b>
-                    </Typography>
-                    <Typography variant="body2">
-                      F&B allowance:{" "}
-                      <b>{formatRupiah(businessTrip?.fnbRate)}/day</b>
-                    </Typography>
-                  </>
-                ) : (
+                <Alert severity="info">
                   <Typography variant="body2">
-                    Tarif hotel dan uang makan akan ditentukan HRD.
+                    Total reimburse: <b>{formatRupiah(postTripTotal)}</b>
                   </Typography>
-                )}
-                <Typography variant="body2" sx={{ mt: 1 }}>
-                  Estimasi dihitung berdasarkan durasi perjalanan dan tarif yang
-                  diisi.
-                </Typography>
-              </Alert>
+                  <Typography variant="body2">
+                    Isi 0 jika tidak ada biaya. Setiap biaya di atas 0 wajib
+                    dilampiri bukti (PDF/JPG/PNG).
+                  </Typography>
+                </Alert>
+              </Box>
             )}
 
             <Box sx={{ mt: 2 }}>
@@ -617,7 +853,10 @@ export default function LeaveDialog({
                 !tripDeparture ||
                 !tripReturn ||
                 tripReturn < tripDeparture ||
-                (!businessTrip?.hrDeterminesAccommodation &&
+                postTripDateInvalid ||
+                postTripExpenseInvalid ||
+                (!isPostTrip &&
+                  !businessTrip?.hrDeterminesAccommodation &&
                   (!businessTrip?.accommodationName?.trim() ||
                     businessTrip?.hotelRate === "" ||
                     businessTrip?.fnbRate === "" ||
