@@ -150,6 +150,10 @@ exports.create = async (req, res) => {
       accommodation_name,
       hotel_rate,
       fnb_rate,
+      trip_timing = "PRE_TRIP",
+      transport_amount,
+      hotel_amount,
+      fnb_amount,
     } = req.body;
 
     // -----------------------------------------------
@@ -176,14 +180,68 @@ exports.create = async (req, res) => {
         message: "Format tanggal harus YYYY-MM-DD.",
       });
     }
+    if (!["PRE_TRIP", "POST_TRIP"].includes(trip_timing)) {
+      return res.status(400).json({
+        success: false,
+        message: "Jenis pengajuan tidak valid.",
+      });
+    }
 
-    const hrDeterminesAccommodation = hr_determines_accommodation === true;
+    if (trip_timing === "POST_TRIP") {
+      // Tanggal hari ini dalam WIB, format YYYY-MM-DD
+      const today = new Date().toLocaleDateString("en-CA", {
+        timeZone: "Asia/Jakarta",
+      });
+
+      if (return_date > today) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Pengajuan sesudah perjalanan hanya bisa dibuat setelah tanggal pulang.",
+        });
+      }
+
+      const daysSinceReturn = Math.round(
+        (Date.parse(today) - Date.parse(return_date)) / 86400000,
+      );
+
+      if (daysSinceReturn > 7) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Batas pengajuan sesudah perjalanan adalah 7 hari setelah tanggal pulang.",
+        });
+      }
+    }
+    const isPostTrip = trip_timing === "POST_TRIP";
+
+    const postAmounts = {
+      transport: Number(transport_amount ?? 0),
+      hotel: Number(hotel_amount ?? 0),
+      fnb: Number(fnb_amount ?? 0),
+    };
+
+    if (isPostTrip) {
+      const values = Object.values(postAmounts);
+      const total = values.reduce((sum, value) => sum + value, 0);
+
+      if (values.some((v) => !Number.isFinite(v) || v < 0) || total <= 0) {
+        return res.status(400).json({
+          success: false,
+          message: "Nominal biaya reimburse tidak valid.",
+        });
+      }
+    }
+
+    // Reimburse tidak memakai "ditentukan HRD"
+    const hrDeterminesAccommodation =
+      !isPostTrip && hr_determines_accommodation === true;
     const accommodationName =
       typeof accommodation_name === "string" ? accommodation_name.trim() : "";
     const requestedHotelRate = hotel_rate == null ? null : Number(hotel_rate);
     const requestedFnbRate = fnb_rate == null ? null : Number(fnb_rate);
 
-    if (!hrDeterminesAccommodation) {
+    if (!hrDeterminesAccommodation && !isPostTrip) {
       if (!accommodationName) {
         return res.status(400).json({
           success: false,
@@ -359,8 +417,8 @@ exports.create = async (req, res) => {
       [
         departure_date,
         return_date,
-        hrDeterminesAccommodation ? 0 : requestedHotelRate,
-        hrDeterminesAccommodation ? 0 : requestedFnbRate,
+        hrDeterminesAccommodation || isPostTrip ? 0 : requestedHotelRate,
+        hrDeterminesAccommodation || isPostTrip ? 0 : requestedFnbRate,
       ],
     );
 
@@ -374,12 +432,15 @@ exports.create = async (req, res) => {
     }
 
     const calculation = calculationResult.rows[0];
+    const hotelEstimate = isPostTrip
+      ? postAmounts.hotel
+      : Number(calculation.hotel_estimate);
+    const fnbEstimate = isPostTrip
+      ? postAmounts.fnb
+      : Number(calculation.fnb_estimate);
 
-    const hotelEstimate = Number(calculation.hotel_estimate);
-    const fnbEstimate = Number(calculation.fnb_estimate);
-
-    const transportAmount = 0;
-    const totalEstimate = hotelEstimate + fnbEstimate;
+    const transportAmount = isPostTrip ? postAmounts.transport : 0;
+    const totalEstimate = hotelEstimate + fnbEstimate + transportAmount;
 
     // -----------------------------------------------
     // SIMPAN PENGAJUAN
@@ -419,7 +480,8 @@ exports.create = async (req, res) => {
 
         submitted_at,
         created_at,
-        updated_at
+        updated_at,
+        trip_timing
       )
       VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8,
@@ -427,7 +489,8 @@ exports.create = async (req, res) => {
         $15, $16, $17, $18,
         $19, $20, $21, $22,
         $23, 'PENDING_MANAGER', $24,
-        NOW(), NOW(), NOW()
+          NOW(), NOW(), NOW(),
+        $25
       )
       RETURNING *
       `,
@@ -448,9 +511,11 @@ exports.create = async (req, res) => {
         calculation.duration_days,
         calculation.hotel_nights,
 
-        hrDeterminesAccommodation ? 0 : requestedHotelRate,
-        hrDeterminesAccommodation ? 0 : requestedFnbRate,
-        hrDeterminesAccommodation ? null : accommodationName,
+        hrDeterminesAccommodation || isPostTrip ? 0 : requestedHotelRate,
+        hrDeterminesAccommodation || isPostTrip ? 0 : requestedFnbRate,
+        hrDeterminesAccommodation || isPostTrip
+          ? null
+          : accommodationName || null,
         hrDeterminesAccommodation,
 
         transportAmount,
@@ -460,6 +525,7 @@ exports.create = async (req, res) => {
 
         leader.id,
         notes?.trim() || null,
+        trip_timing,
       ],
     );
 
