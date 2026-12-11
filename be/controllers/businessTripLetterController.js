@@ -8,7 +8,14 @@ const ROLE = {
   FINANCE: 6,
   DIRECTOR: 7,
 };
-
+// Header SPD: deretan logo grup perusahaan (urut dari kiri ke kanan)
+const HEADER_LOGO_FILES = [
+  "aii.png",
+  "gbr.png",
+  "mak.png",
+  "ias.png",
+  "mui.png",
+].map((file) => path.resolve(__dirname, "..", "assets", "business-trip", file));
 const COLORS = {
   navy: "#203D65",
   label: "#E9EDF3",
@@ -222,6 +229,27 @@ function drawCheckboxOptions(doc, options, x, y, maxWidth) {
   doc.fillColor(COLORS.text);
 }
 
+// Hitung tinggi checkbox sesuai jumlah baris yang benar-benar terpakai
+function measureCheckboxHeight(doc, options, maxWidth) {
+  doc.font("Times-Roman").fontSize(7.5);
+
+  let lineWidth = 0;
+  let lines = 1;
+
+  options.forEach((option) => {
+    const itemWidth = 8 + 4 + doc.widthOfString(option.label) + 9;
+
+    if (lineWidth > 0 && lineWidth + itemWidth > maxWidth) {
+      lines += 1;
+      lineWidth = 0;
+    }
+
+    lineWidth += itemWidth;
+  });
+
+  return lines * 12;
+}
+
 // =============================================
 // TABLE
 // =============================================
@@ -248,7 +276,7 @@ function drawTable(doc, rows, startY, options = {}) {
     });
 
     const valueHeight = row.checkboxOptions
-      ? 32
+      ? measureCheckboxHeight(doc, row.checkboxOptions, valueWidth - 14)
       : doc.heightOfString(value, {
           width: valueWidth - 12,
           lineGap: 1,
@@ -503,7 +531,13 @@ exports.downloadSPD = async (req, res) => {
       });
     }
 
-    const logoPath = resolveCompanyLogo(company.logo_path);
+    // Pakai deretan logo kalau semua file ada, kalau tidak pakai logo perusahaan
+    const useHeaderStrip = HEADER_LOGO_FILES.every((file) =>
+      fs.existsSync(file),
+    );
+    const logoPath = useHeaderStrip
+      ? null
+      : resolveCompanyLogo(company.logo_path);
 
     // =====================================
     // AUTHORIZING OFFICER
@@ -723,31 +757,52 @@ exports.downloadSPD = async (req, res) => {
     doc.pipe(res);
 
     // =====================================
-    // COMPANY HEADER
+    // HEADER
     // =====================================
 
-    doc.image(logoPath, 65, 25, {
-      fit: [65, 65],
-      align: "center",
-      valign: "center",
-    });
+    let headerBottom;
 
-    doc
-      .fillColor(COLORS.text)
-      .font("Times-Bold")
-      .fontSize(12)
-      .text(company.name.toUpperCase(), 145, 35, {
-        width: 390,
+    if (useHeaderStrip) {
+      // Bagi lebar halaman jadi slot sama besar, tiap logo di tengah slotnya
+      const slotGap = 14;
+      const slotWidth =
+        (485 - slotGap * (HEADER_LOGO_FILES.length - 1)) /
+        HEADER_LOGO_FILES.length;
+      const slotHeight = 40;
+
+      HEADER_LOGO_FILES.forEach((file, index) => {
+        doc.image(file, 55 + index * (slotWidth + slotGap), 22, {
+          fit: [slotWidth, slotHeight],
+          align: "center",
+          valign: "center",
+        });
       });
 
-    doc.font("Times-Roman").fontSize(9).text(company.address, 145, 52, {
-      width: 390,
-      lineGap: 1,
-    });
+      headerBottom = 72;
+    } else {
+      doc.image(logoPath, 65, 25, {
+        fit: [65, 65],
+        align: "center",
+        valign: "center",
+      });
+
+      doc
+        .fillColor(COLORS.text)
+        .font("Times-Bold")
+        .fontSize(12)
+        .text(company.name.toUpperCase(), 145, 35, { width: 390 });
+
+      doc
+        .font("Times-Roman")
+        .fontSize(9)
+        .text(company.address, 145, 52, { width: 390, lineGap: 1 });
+
+      headerBottom = 100;
+    }
 
     doc
-      .moveTo(55, 100)
-      .lineTo(540, 100)
+      .moveTo(55, headerBottom)
+      .lineTo(540, headerBottom)
       .lineWidth(1)
       .strokeColor(COLORS.border)
       .stroke();
@@ -760,7 +815,7 @@ exports.downloadSPD = async (req, res) => {
       .fillColor(COLORS.text)
       .font("Times-Bold")
       .fontSize(15)
-      .text("EMPLOYEE TRAVEL ASSIGNMENT", 55, 114, {
+      .text("EMPLOYEE TRAVEL ASSIGNMENT", 55, headerBottom + 12, {
         width: 485,
         align: "center",
         underline: true,
@@ -769,7 +824,7 @@ exports.downloadSPD = async (req, res) => {
     doc
       .font("Times-Roman")
       .fontSize(9)
-      .text(`Reference No.: ${data.letterNumber}`, 55, 136, {
+      .text(`Reference No.: ${data.letterNumber}`, 55, headerBottom + 33, {
         width: 485,
         align: "center",
       });
@@ -778,7 +833,7 @@ exports.downloadSPD = async (req, res) => {
     // INTRODUCTION
     // =====================================
 
-    let y = 155;
+    let y = headerBottom + 50;
 
     doc
       .font("Times-Roman")
@@ -822,7 +877,7 @@ exports.downloadSPD = async (req, res) => {
       { minHeight: 18 },
     );
 
-    y += 14;
+    y += 8;
 
     // =====================================
     // SECTION II
@@ -858,7 +913,7 @@ exports.downloadSPD = async (req, res) => {
       { minHeight: 18 },
     );
 
-    y += 14;
+    y += 8;
 
     // =====================================
     // SECTION III
@@ -1024,7 +1079,14 @@ exports.downloadSPD = async (req, res) => {
     // =====================================
     // SIGNATURES
     // =====================================
+    // Header + kotak tanda tangan + nama + footer harus muat satu halaman.
+    // Kalau tidak muat, pindahkan seluruh tabel ke halaman berikutnya.
+    const signatureBlockHeight = 18 + 43 + 34 + 16;
 
+    if (y + signatureBlockHeight > doc.page.height - doc.page.margins.bottom) {
+      doc.addPage();
+      y = doc.page.margins.top;
+    }
     const signatureBottom = drawSignatureSection(
       doc,
       [
