@@ -1002,46 +1002,11 @@ exports.adminLeaveHistory = async (req, res) => {
           NULL::timestamp AS old_check_out,
           NULL::timestamp AS new_check_out,
           NULL::integer AS attendance_id
-        FROM leave_requests lr
+    
+   FROM leave_requests lr
         JOIN users u ON u.id = lr.user_id
         LEFT JOIN leave_types lt ON lt.id = lr.leave_type_id
         LEFT JOIN users approver ON approver.id = lr.approved_by
-
-        UNION ALL
-
-        SELECT
-          aer.id,
-          aer.user_id AS employee_id,
-          u.name AS employee_name,
-          u.email,
-          u.department,
-          u.photo AS employee_photo,
-          u.position,
-          'PERUBAHAN ABSENSI' AS leave_type,
-          NULL::varchar AS leave_category,
-          NULL::integer AS leave_type_id,
-          'Koreksi Absensi' AS leave_type_name,
-          NULL::varchar AS master_leave_category,
-          a.attendance_date AS start_date,
-          a.attendance_date AS end_date,
-          aer.reason,
-          NULL::text AS attachment,
-          aer.status,
-          aer.rejection_reason AS approval_note,
-          aer.created_at,
-          aer.approved_at,
-          aer.approved_by,
-          approver.name AS approved_by_name,
-          'ATTENDANCE_EDIT' AS request_type,
-          aer.old_check_in,
-          aer.new_check_in,
-          aer.old_check_out,
-          aer.new_check_out,
-          aer.attendance_id
-        FROM attendance_edit_requests aer
-        JOIN users u ON u.id = aer.user_id
-        JOIN attendance a ON a.id = aer.attendance_id
-        LEFT JOIN users approver ON approver.id = aer.approved_by
       ) requests
       WHERE 1 = 1
     `;
