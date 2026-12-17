@@ -59,7 +59,7 @@ exports.getDirectory = async (req, res) => {
         SELECT b.id, b.return_date
         FROM business_trips b
         WHERE b.employee_id = u.id
-          AND b.status IN ('APPROVED', 'ON_TRIP')
+          AND b.status IN ('PENDING_FINANCE', 'APPROVED', 'ON_TRIP')
           AND CURRENT_DATE BETWEEN b.departure_date AND b.return_date
         ORDER BY b.return_date DESC
         LIMIT 1
