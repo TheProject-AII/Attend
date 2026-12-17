@@ -234,7 +234,7 @@ export default function Directory() {
                     </Box>
                     {until && item.today_status !== "PRESENT" && (
                       <Typography
-                        fontSize={10.5}
+                        sx={{ fontSize: 9 }}
                         color="text.secondary"
                         mt={0.5}
                       >
