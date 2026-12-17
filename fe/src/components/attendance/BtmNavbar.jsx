@@ -12,6 +12,7 @@ import HistoryRoundedIcon from "@mui/icons-material/HistoryRounded";
 import DescriptionRoundedIcon from "@mui/icons-material/DescriptionRounded";
 import PersonRoundedIcon from "@mui/icons-material/PersonRounded";
 import FactCheckRoundedIcon from "@mui/icons-material/FactCheckRounded";
+import GroupsRoundedIcon from "@mui/icons-material/GroupsRounded";
 
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
@@ -71,12 +72,18 @@ export default function BottomNav() {
     });
   }
 
-  menus.push({
-    label: "Profile",
-    value: "/employee/profile",
-    icon: <PersonRoundedIcon />,
-  });
-
+  menus.push(
+    {
+      label: "Team",
+      value: "/employee/directory",
+      icon: <GroupsRoundedIcon />,
+    },
+    {
+      label: "Profile",
+      value: "/employee/profile",
+      icon: <PersonRoundedIcon />,
+    },
+  );
   // =====================================
   // NOTIFICATION BADGE
   // =====================================
