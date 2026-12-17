@@ -217,7 +217,14 @@ export default function Directory() {
                 </Box>
 
                 {status && (
-                  <Box sx={{ textAlign: "right", flexShrink: 0 }}>
+                  <Box
+                    sx={{
+                      flexShrink: 0,
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                    }}
+                  >
                     <Box
                       sx={{
                         px: 1.5,
@@ -234,9 +241,10 @@ export default function Directory() {
                     </Box>
                     {until && item.today_status !== "PRESENT" && (
                       <Typography
-                        sx={{ fontSize: 9 }}
+                        fontSize={9}
                         color="text.secondary"
                         mt={0.5}
+                        sx={{ textAlign: "center", whiteSpace: "nowrap" }}
                       >
                         s/d {until}
                       </Typography>
