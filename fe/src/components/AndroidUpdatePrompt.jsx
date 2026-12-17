@@ -152,7 +152,7 @@ export default function AndroidUpdatePrompt() {
         }
         sx={{
           width: "100%",
-          borderRadius: 3,
+          borderRadius: 1,
           alignItems: "flex-start",
           boxShadow: "0 8px 30px rgba(0,0,0,0.2)",
           "& .MuiAlert-message": {
@@ -161,16 +161,21 @@ export default function AndroidUpdatePrompt() {
         }}
       >
         <Box>
-          <Typography fontWeight={800}>
+          <Typography sx={{ fontWeight: 750 }}>
             {update.forceUpdate
               ? "Pembaruan wajib tersedia!"
               : "Pembaruan tersedia!"}
           </Typography>
 
-          <Typography variant="body2" sx={{ mt: 0.5, mb: 1.5 }}>
-            HRIS versi {update.version} sudah tersedia.
-            {update.releaseNotes ? ` ${update.releaseNotes}` : ""}
+          <Typography variant="body2" sx={{ mt: 0.5 }}>
+            Versi {update.version} sudah tersedia.
           </Typography>
+
+          {update.releaseNotes && (
+            <Typography variant="body2" sx={{ mt: 0.5, opacity: 0.9 }}>
+              Pembaruan : {update.releaseNotes}
+            </Typography>
+          )}
 
           <Button
             size="small"
