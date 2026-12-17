@@ -53,6 +53,7 @@ import BusinessTripDirectorDetail from "../pages/business-trip/BusinessTripDirec
 import PaySlip from "../pages/employee/PaySlip";
 import AccountBank from "../pages/employee/AccountBank";
 import ProtectedDashboardRoute from "./ProtectedDashboardRoute";
+import Directory from "../pages/employee/Directory";
 
 export default function AppRoutes() {
   const token = localStorage.getItem("token");
@@ -398,7 +399,7 @@ export default function AppRoutes() {
               path="approval/overtime/:id"
               element={<OvertimeApprovalDetail />}
             />
-
+            <Route path="directory" element={<Directory />} />
             <Route
               path="approval/business-trip/:id"
               element={<BusinessTripApprovalDetail />}
