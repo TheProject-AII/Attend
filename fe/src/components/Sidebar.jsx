@@ -18,6 +18,7 @@ import { useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import menu from "../config/menu";
+import usePendingCounts from "../hooks/usePendingCounts";
 
 const drawerWidth = 250;
 
@@ -28,10 +29,38 @@ const sections = [
   { key: "system", label: "System" },
 ];
 
+function CountBadge({ value }) {
+  if (!value) return null;
+
+  return (
+    <Box
+      component="span"
+      sx={{
+        ml: 1,
+        minWidth: 22,
+        height: 22,
+        px: 0.75,
+        borderRadius: "11px",
+        bgcolor: "#DC2626",
+        color: "#fff",
+        fontSize: 12,
+        fontWeight: 700,
+        lineHeight: 1,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      }}
+    >
+      {value > 99 ? "99+" : value}
+    </Box>
+  );
+}
+
 export default function Sidebar({ open = false, onClose = () => {} }) {
   const { t } = useTranslation();
   const location = useLocation();
-
+  const counts = usePendingCounts();
   const [requestOpen, setRequestOpen] = useState(
     location.pathname.startsWith("/admin/leave-history") ||
       location.pathname.startsWith("/admin/pay-slip-requests"),
@@ -79,11 +108,13 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
           ? {
               title: "Payroll Approval",
               translationKey: "menu.payrollApproval",
+              badgeKey: "payroll",
             }
           : {
               title: "Business Trip Approval",
               translationKey: "menu.businessTripApproval",
               path: "/business-trip/director",
+              badgeKey: "businessTripDirector",
             }),
       }));
   }
@@ -148,6 +179,12 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
                           })}
                         />
 
+                        <CountBadge
+                          value={item.children.reduce(
+                            (sum, child) => sum + (counts[child.badgeKey] || 0),
+                            0,
+                          )}
+                        />
                         {requestOpen ? <ExpandLess /> : <ExpandMore />}
                       </ListItemButton>
 
@@ -182,6 +219,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
                                   defaultValue: child.title,
                                 })}
                               />
+                              <CountBadge value={counts[child.badgeKey]} />
                             </ListItemButton>
                           ))}
                         </List>
@@ -218,6 +256,7 @@ export default function Sidebar({ open = false, onClose = () => {} }) {
                         defaultValue: item.title,
                       })}
                     />
+                    <CountBadge value={counts[item.badgeKey]} />
                   </ListItemButton>
                 );
               })}

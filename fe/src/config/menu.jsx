@@ -25,6 +25,7 @@ const menu = [
     icon: <LocationOnIcon />,
     path: "/admin/attendance",
     section: "management",
+    badgeKey: "attendanceCorrection",
   },
   {
     title: "Employees",
@@ -51,12 +52,14 @@ const menu = [
         translationKey: "menu.leave",
         icon: <CalendarMonthIcon />,
         path: "/admin/leave-history",
+        badgeKey: "leave",
       },
       {
         title: "Pay Slip",
         translationKey: "menu.paySlip",
         icon: <DescriptionIcon />,
         path: "/admin/pay-slip-requests",
+        badgeKey: "paySlip",
       },
     ],
   },
@@ -66,6 +69,7 @@ const menu = [
     icon: <FlightTakeoffIcon />,
     path: "/business-trips",
     section: "management",
+    badgeKey: "businessTrip",
   },
   {
     title: "Business Trip Approval",
@@ -73,6 +77,7 @@ const menu = [
     icon: <FlightTakeoffIcon />,
     path: "/business-trip/finance",
     section: "management",
+    badgeKey: "businessTripFinance",
   },
   {
     title: "Payroll",
@@ -80,6 +85,7 @@ const menu = [
     icon: <AccountBalanceWalletIcon />,
     path: "/payroll",
     section: "management",
+    badgeKey: "payroll",
   },
   {
     title: "Payroll Details",

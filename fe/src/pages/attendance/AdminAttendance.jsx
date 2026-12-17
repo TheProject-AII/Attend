@@ -18,6 +18,7 @@ import DailySummaryCards from "../../components/attendance/DailySummaryCards";
 
 import attendanceService from "../../services/attService";
 import DailyAttendanceTable from "../../components/DailyAttendanceTable";
+import usePendingCounts from "../../hooks/usePendingCounts";
 
 export default function AdminAttendance() {
   const [loadingDaily, setLoadingDaily] = useState(false);
@@ -54,7 +55,8 @@ export default function AdminAttendance() {
   const [departments, setDepartments] = useState([]);
 
   const [tab, setTab] = useState(0);
-
+  const pendingCounts = usePendingCounts();
+  const pendingCorrections = pendingCounts.attendanceCorrection || 0;
   // =========================
   // INITIAL LOAD
   // =========================
@@ -892,7 +894,37 @@ export default function AdminAttendance() {
           sx={{ minHeight: 44 }}
         >
           <Tab label="Daily Attendance" />
-          <Tab label="Correction Requests" />
+          <Tab
+            label={
+              <Box
+                component="span"
+                sx={{ display: "inline-flex", alignItems: "center", gap: 1 }}
+              >
+                Correction Requests
+                {pendingCorrections > 0 && (
+                  <Box
+                    component="span"
+                    sx={{
+                      minWidth: 20,
+                      height: 20,
+                      px: 0.6,
+                      borderRadius: "10px",
+                      bgcolor: "#DC2626",
+                      color: "#fff",
+                      fontSize: 11,
+                      fontWeight: 700,
+                      lineHeight: 1,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                    }}
+                  >
+                    {pendingCorrections > 99 ? "99+" : pendingCorrections}
+                  </Box>
+                )}
+              </Box>
+            }
+          />
           <Tab label="Attendance Summary" />
         </Tabs>
 
