@@ -30,7 +30,7 @@ exports.getPendingCounts = async (req, res) => {
             "SELECT count(*) FROM leave_requests WHERE status LIKE 'PENDING%'",
           ),
           count(
-            "SELECT count(*) FROM attendance_edit_requests WHERE status = 'PENDING'",
+            "SELECT count(*) FROM attendance_edit_requests WHERE status LIKE 'PENDING%'",
           ),
           count(
             "SELECT count(*) FROM pay_slip_requests WHERE status = 'PENDING'",
