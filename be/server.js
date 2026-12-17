@@ -56,6 +56,7 @@ const appVersionRoutes = require("./routes/appVersionRoutes");
 
 startAutoCheckoutJob();
 app.use("/api/app-version", appVersionRoutes);
+app.use("/api/approvals", require("./routes/approvalRoutes"));
 app.use("/api/settings", settingsRoutes);
 app.use("/api/overtime", overtimeRoutes);
 app.use("/api/payroll", payrollRoutes);

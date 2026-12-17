@@ -37,6 +37,7 @@ import CancelIcon from "@mui/icons-material/Cancel";
 import SearchIcon from "@mui/icons-material/Search";
 
 import attendanceService from "../../services/attService";
+import { refreshPendingCounts } from "../../hooks/usePendingCounts";
 
 const formatDate = (value) => {
   if (!value) return "-";
@@ -185,6 +186,7 @@ export default function CorrectionRequests() {
       setNote("");
 
       await loadRequests();
+      refreshPendingCounts();
     } catch (err) {
       console.error("CORRECTION ACTION:", err);
 
