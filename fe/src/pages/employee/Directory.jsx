@@ -229,7 +229,7 @@ export default function Directory() {
                       sx={{
                         px: 1.5,
                         py: 0.75,
-                        borderRadius: 2,
+                        borderRadius: 1,
                         bgcolor: status.bg,
                         color: status.color,
                         fontWeight: 700,
@@ -241,10 +241,13 @@ export default function Directory() {
                     </Box>
                     {until && item.today_status !== "PRESENT" && (
                       <Typography
-                        fontSize={9}
                         color="text.secondary"
                         mt={0.5}
-                        sx={{ textAlign: "center", whiteSpace: "nowrap" }}
+                        sx={{
+                          fontSize: 9,
+                          textAlign: "center",
+                          whiteSpace: "nowrap",
+                        }}
                       >
                         s/d {until}
                       </Typography>
