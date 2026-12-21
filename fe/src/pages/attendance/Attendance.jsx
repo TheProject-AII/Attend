@@ -189,6 +189,9 @@ export default function Attendance() {
     };
   }, [runOfflineSync]);
 
+  // Selalu menunjuk ke loadLocation terbaru (yang sudah tahu data kantor)
+  const loadLocationRef = useRef(null);
+  const loadingLocationRef = useRef(false);
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
@@ -198,7 +201,8 @@ export default function Attendance() {
         "appStateChange",
         async ({ isActive }) => {
           if (isActive) {
-            await loadLocation();
+            // Kembali dari pengaturan: ambil lokasi lagi tanpa membuka pengaturan ulang
+            await loadLocationRef.current?.({ openSettings: false });
             await runOfflineSync();
           }
         },
@@ -510,10 +514,14 @@ export default function Attendance() {
     }
   };
 
-  const loadLocation = async () => {
+  const loadLocation = async ({ openSettings = true } = {}) => {
+    // Cegah dua pengambilan lokasi berjalan bersamaan
+    if (loadingLocationRef.current) return null;
+    loadingLocationRef.current = true;
+
     setRefreshingLocation(true);
     try {
-      const current = await getCurrentLocation();
+      const current = await getCurrentLocation({ openSettings });
       setLocation(current);
 
       if (!office) {
@@ -558,7 +566,9 @@ export default function Attendance() {
         default:
           title = "Location Unavailable";
       }
-
+      if (err.code === "GPS_OFF") {
+        return null;
+      }
       await Swal.fire({
         icon: "warning",
         title,
@@ -568,6 +578,7 @@ export default function Attendance() {
       return null;
     } finally {
       setRefreshingLocation(false);
+      loadingLocationRef.current = false;
     }
   };
 

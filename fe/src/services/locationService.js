@@ -1,22 +1,42 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
 const MockLocation = registerPlugin("MockLocation");
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export const getCurrentLocation = async () => {
+export const getCurrentLocation = async ({ openSettings = true } = {}) => {
   if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === "android") {
-    const result = await MockLocation.checkMockLocation();
+    let result = await MockLocation.checkMockLocation();
 
     // GPS HP belum aktif
     if (result.locationEnabled === false) {
-      await MockLocation.openLocationSettings();
+      if (openSettings) {
+        await MockLocation.openLocationSettings();
 
-      throw new Error(
-        "Location HP belum aktif. Aktifkan GPS, lalu kembali ke aplikasi.",
-      );
+        const error = new Error(
+          "Location HP belum aktif. Aktifkan GPS, lalu kembali ke aplikasi.",
+        );
+        error.code = "GPS_OFF";
+        throw error;
+      }
+
+      const error = new Error("Turn on GPS, then press the refresh button.");
+      error.code = 2;
+      throw error;
+    }
+
+    // GPS yang baru dinyalakan butuh beberapa detik untuk dapat posisi.
+    // Coba ulang sampai sekitar 12 detik sebelum menyerah.
+    for (let attempt = 0; !result.checked && attempt < 8; attempt++) {
+      await sleep(1500);
+      result = await MockLocation.checkMockLocation();
     }
 
     if (!result.checked) {
-      throw new Error("Lokasi belum berhasil diperoleh.");
+      const error = new Error(
+        "Lokasi belum berhasil diperoleh. Tekan tombol refresh untuk mencoba lagi.",
+      );
+      error.code = 3;
+      throw error;
     }
 
     if (result.isMock) {
